@@ -12308,12 +12308,14 @@ function montaRotaExec(p, o){
   if(no.indicators['VOL AGUA MINERAL']) no.indicators['VOL AGUA MINERAL'].metaDia = 0;
   // Kapo sem meta na rota: o item fica fora de "Cobertura: quem falta" (não vira "0")
   if(no.indicators.KAPO) no.indicators.KAPO.meta = 0;
-  // Venda Zero: gap = teto(Real − Meta) = 3; dois equipamentos, um já revertido (a lista mostra só o outro)
+  // Venda Zero: gap = teto(Real − Meta) = 3; dois clientes, o 10001 revertido (é o do QUALQUER do online, como numa
+  // carga completa: payload e online da mesma rodada) e o 10002 na agenda, a reverter
   if(no.indicators.VENDAZERO && !no.indicators.VENDAZERO.unavailable)
     Object.assign(no.indicators.VENDAZERO, {meta: 1, real: 4});
   p.VENDAZERO_CLIENTES[R] = [
-    {pv: 10001, nome: 'CLIENTE TESTE 10001', dia: 'Seg', hoje: 1, tipo: 'Geladeira', vdz: 2, metaComodato: 40, volume: 0, dif: 40, revertido: false},
-    {pv: 10002, nome: 'CLIENTE TESTE 10002', dia: 'Ter', hoje: 0, tipo: 'Geladeira', vdz: 1, metaComodato: 40, volume: 0, dif: 40, revertido: true}];
+    {pv: 10001, nome: 'CLIENTE TESTE 10001', dia: 'Seg', hoje: 1, tipo: 'Geladeira', vdz: 2, metaComodato: 40, volume: 0, dif: 40, revertido: true},
+    {pv: 10002, nome: 'CLIENTE TESTE 10002', dia: 'Ter', hoje: 1, tipo: 'Geladeira', vdz: 1, metaComodato: 40, volume: 0, dif: 40, revertido: false}];
+  p.REVERTIDO_HOJE[R] = 2; p.OPORTUNIDADE_HOJE[R] = 1;
   if(o){ o.clientes = o.clientes || {}; o.clientes[R] = o.clientes[R] || {}; o.clientes[R].QUALQUER = [10001]; }
 }
 
