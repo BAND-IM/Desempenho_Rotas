@@ -29,9 +29,11 @@ const RS = (()=>{
 
   // cobertura de uma rota num item (Real ∪ Online, clientes distintos): acumula em t
   function somaCob(t, r, k, b){
-    // Online = só os clientes com pedido hoje ainda não cobertos no mês (onlineNovos, app.js)
-    const idsR = new Set(((COBERTOS[r]||{})[k])||[]), idsO = onlineIds(r, k);
-    t.meta += b.meta||0; t.real += b.real||0; t.onl += onlineNovos(r, k).length;
+    // Online = só os clientes com pedido hoje ainda não cobertos no mês (a conta da onlineNovos do app.js; fechamento: todos)
+    const OC = (ONLINE && ONLINE.clientes) || {};
+    const idsR = new Set(((COBERTOS[r]||{})[k])||[]), idsO = ((OC[r]||{})[k])||[];
+    t.meta += b.meta||0; t.real += b.real||0;
+    t.onl += P.FECHAMENTO ? idsO.length : idsO.filter(i=>!idsR.has(i)).length;
     idsO.forEach(i=>idsR.add(i)); t.tot += idsR.size;
   }
 

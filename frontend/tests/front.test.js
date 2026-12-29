@@ -3164,7 +3164,8 @@ describe('Parte L — aba Todos a Bordo', {skip: pular}, () => {
     assert.deepEqual([c['INC HEINEKEN'].cl, c['INC HEINEKEN'].big, c['INC HEINEKEN'].ok, c['INC HEINEKEN'].acao,
                       c['INC HEINEKEN'].opo], ['Meta 2 Real 1 Diferença 0', '▲50%', true, '✓ BATEU!', 'oportunidades do dia 2']);
     // (Diferença = (Real + online de hoje) − Meta: Real [a] + online [a, b] = 2 clientes distintos; o % continua só o Real)
-    assert.deepEqual(c['INC HEINEKEN'].obox, ['obox ok', '2', 'no ritmo']);
+    // caixa Online (29/12/2026): só o b, ainda não coberto no mês
+    assert.deepEqual(c['INC HEINEKEN'].obox, ['obox ok', '1', 'no ritmo']);
     // Real >= Meta: "Meta batida!" na caixa do Online (regra do ICS); 150% pela conta Real / Meta
     assert.deepEqual([c['INC EISENBAHN 600ML'].big, c['INC EISENBAHN 600ML'].obox], ['▲150%', ['obox ok', '0', 'Meta batida!']]);
     assert.deepEqual([c['INC HEINEKEN 600ML'].big, c['INC HEINEKEN 600ML'].obox], ['▲100%', ['obox ok', '1', 'Meta batida!']]);
@@ -9676,8 +9677,8 @@ describe('Parte AG — cascata com Dif (Real + Online), selo e cards com Diferen
   test('selo "✓ META BATIDA": Real + online >= Meta (coberturas: clientes distintos); sem selo com o cliente coberto comprando de novo', async () => {
     const {page, ctx, erros} = await abre('normal', {entrar: {perfil: 'gc', gc: 'G1'}, largura: 1280, aba: 'ICS_GC'});
     // KS TT: G111 com meta 3 e Real 1 (cliente a); caso 1: online [a, b, c] -> 1 + 2 = 3 >= 3 (selo); caso 2: online [a]
-    // (o mesmo cliente) -> 1 + 0 < 3, sem selo, mesmo com Real + caixa do Online = 2 ... e caso 3: online [a, a2] em que a2
-    // também já está coberto: Real 2, caixa 2, Real + caixa 4 >= 3 mas clientes distintos = 2 < 3
+    // (o mesmo cliente) -> 1 + 0 < 3, sem selo; caso 3: online [a, a2] em que a2 também já está coberto: 2 clientes distintos
+    // < 3. Desde 29/12/2026 a caixa Online só conta os ainda não cobertos (0 nos casos 2 e 3)
     const caso = (cob, onl) => page.evaluate(([cob, onl]) => {
       const k = 'CCTM 2L PET', rs = ['G111', 'G112', 'G121', 'G122'];
       for(const r of rs){
@@ -9703,14 +9704,14 @@ describe('Parte AG — cascata com Dif (Real + Online), selo e cards com Diferen
     await caso([0], [0]);
     await abreSv();
     c = await linhas();
-    assert.ok(c.linhas.filter(l => !l.off && !l.fim).every(l => !l.bat && !l.selo && l.ro === 2 && l.real === 2 && l.onl === 2), 'caso 2: sem selo');
+    assert.ok(c.linhas.filter(l => !l.off && !l.fim).every(l => !l.bat && !l.selo && l.ro === 2 && l.real === 2 && l.onl === 0), 'caso 2: sem selo, e a caixa Online não conta quem já está coberto');
     await CASC_INV.confereNivel(page, 'caso 2');
     await page.keyboard.press('Escape');
     await caso([0, 1], [0, 1]);
     await abreSv();
     c = await linhas();
     const l = c.linhas[0];
-    assert.ok(l.real + l.onl >= l.meta && l.ro < l.meta && !l.bat, `caso 3: Real ${l.real} + caixa ${l.onl} >= Meta ${l.meta}, distintos ${l.ro}`);
+    assert.ok(l.onl === 0 && l.ro === l.real && l.ro < l.meta && !l.bat, `caso 3: Real ${l.real}, caixa ${l.onl}, Meta ${l.meta}, distintos ${l.ro}`);
     assert.equal(l.difTxt, '-2');
     assert.equal(l.difSub, '67% da meta com online');
     await CASC_INV.confereNivel(page, 'caso 3');
@@ -17946,10 +17947,10 @@ describe('Parte PC — Prêmia Band: online, oportunidades, listas e BATEU! com 
     const {page, ctx, erros} = await abre('pb', {entrar: {perfil: 'rota', gc: 'G1', rota: 'G111'}, aba: 'PREMIA'});
     await filtra(page, {aba: 'PREMIA'});
     await confere(page, P, {nivel: 'rota', rota: 'G111'}, 'G111');
-    // Sprite Individual na G111: Real 2 (1º e 2º PVs), online = 1º PV (já comprou) e 3º (novo) -> caixa 2, Real ∪ online 3
+    // Sprite Individual na G111: Real 2 (1º e 2º PVs), online = 1º PV (já comprou) e 3º (novo) -> caixa 1 (só o novo, 29/12/2026), Real ∪ online 3
     const sp = await card(page, 'PB itc SPRITE INDIVIDUAL');
-    assert.deepEqual([sp.onl, sp.ro, sp.dif], ['2', '3', 'Diferença -7']);
-    assert.match(sp.cr, /^Online 2 (meta do dia \d+|no ritmo)$/);
+    assert.deepEqual([sp.onl, sp.ro, sp.dif], ['1', '3', 'Diferença -7']);
+    assert.match(sp.cr, /^Online 1 (meta do dia \d+|no ritmo)$/);
     const b2 = await card(page, 'PB itc B2B');
     assert.deepEqual([b2.onl, b2.ro, b2.dif], ['1', '2', 'Diferença -6']);
     // volume: rota sem o item = card "Sem meta"; faturamento com o online negativo
@@ -17993,7 +17994,7 @@ describe('Parte PC — Prêmia Band: online, oportunidades, listas e BATEU! com 
     await filtra(page, {aba: 'PREMIA'});
     await page.evaluate(() => { ONLINE.itensCaderno.clientes.G111.B2B = [P.COBERTOS_CADERNO.G111.B2B[0], 90001, 90002, 90003, 90004, 90005, 90006, 90007]; render(); });
     await confere(page, P, {nivel: 'rota', rota: 'G111'}, 'B2B união');
-    assert.deepEqual(Object.values(await card(page, 'PB itc B2B')).slice(0, 3), ['8', '8', '1']);
+    assert.deepEqual(Object.values(await card(page, 'PB itc B2B')).slice(0, 3), ['7', '8', '1']);
     // a Executiva e o Back Office não contam o online no "x / n" (só o card do topo das abas)
     assert.deepEqual(erros, []);
     await ctx.close();
