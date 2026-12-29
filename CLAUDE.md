@@ -954,6 +954,10 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
 - **Online na janela de recarga** (`online.manter_publicado`): dia útil, 07:00-18:45, consulta sem nenhum cliente online
   e `online.json` publicado do mesmo dia com dados -> o publicado fica (não grava o vazio), aviso no log, e o payload da
   rodada calcula os revertidos com o online publicado (`online.do_publicado`). Fora disso, grava como sempre.
+- **Revertidos da Venda Zero a cada online** (29/12/2026; README; só front): `aplicaRevertidos()` (app.js; chamada pelo
+  `aplicaOnline` quando o ONLINE muda e pelo `aplicaPayload`) refaz as GLOBAIS `VENDAZERO_CLIENTES` (`revertido`),
+  `REVERTIDO_HOJE` e `OPORTUNIDADE_HOJE` pelo `QUALQUER` do online (a regra do payload.py), em cópias: o `P` não muda.
+  Sem ONLINE ou no fechamento = os do payload. Tela que precise do revertido lê as globais, nunca `P.*`. Parte RVZ.
 - **Online de outro dia = sem online** (decisão da Karen, 03/12/2026; README, "Online de outro dia"; só front): o
   `online.json` baixado fica em `ONLINE_BRUTO` (só a tag o lê) e `aplicaOnline()` põe em `ONLINE` o arquivo se
   `onlineValido` (dia de trabalho do `updatedAt`, lido da STRING com a virada de `SESSAO_VIRADA_HORA` por
