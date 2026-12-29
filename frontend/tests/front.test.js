@@ -20187,3 +20187,63 @@ describe('Parte RV — Resumo de vendas nas Análises e no Back Office', {skip: 
     assert.deepEqual(erros, []); await ctx.close();
   });
 });
+
+/* ---------- Parte RVZ — Revertidos da Venda Zero a cada online (pedido do Fernandes, 29/12/2026) ----------
+   O payload só muda na carga completa; nas rodadas só do online a tag "Revertido", os revertidos hoje e a agenda da Venda
+   Zero seguem o QUALQUER do online.json (recontados aqui direto dos dois arquivos). O payload em memória não muda. */
+describe('Parte RVZ — Revertidos da Venda Zero a cada online', {skip: pular}, () => {
+  // payload da 1ª carga do dia (ninguém revertido) e um online em que só os PVs de `ids` ({rota: [pvs]}) compraram
+  const semRev = t => { const p = JSON.parse(t);
+    for(const r in p.VENDAZERO_CLIENTES) p.VENDAZERO_CLIENTES[r].forEach(e => { e.revertido = false; });
+    for(const r in p.REVERTIDO_HOJE){ p.REVERTIDO_HOJE[r] = 0;
+      p.OPORTUNIDADE_HOJE[r] = (p.VENDAZERO_CLIENTES[r] || []).reduce((s, e) => s + (e.hoje === 1 ? e.vdz : 0), 0); }
+    return JSON.stringify(p); };
+  const comCompra = est => t => { const o = JSON.parse(t);
+    for(const r in o.clientes) delete o.clientes[r].QUALQUER;
+    for(const r in est.ids) (o.clientes[r] = o.clientes[r] || {}).QUALQUER = est.ids[r];
+    return JSON.stringify(o); };
+  const LE = () => { const rs = rotasAtuais(), b = agrega(rs).ind.VENDAZERO;
+    abre('x', '', '<div id="dLista"></div>'); listaVendaZero(rs);
+    [...document.querySelectorAll('#drw .dchip')].find(x => /Todos/.test(x.textContent)).click();
+    const tags = document.querySelectorAll('#drw .item.riscado .tagOnline').length; fecha();
+    return {rev: b.revertidoHoje, opo: b.oportunidadeHoje, meta: b.meta, real: b.real, gap: b.gap, tags,
+      payload: JSON.stringify([P.VENDAZERO_CLIENTES, P.REVERTIDO_HOJE, P.OPORTUNIDADE_HOJE])}; };
+  const vzDe = (P, gc) => Object.values(P.DATA[gc]).flatMap(o => Object.keys(o))
+    .flatMap(r => (P.VENDAZERO_CLIENTES[r] || []).map(e => ({r, ...e})));
+  const conta = (P, gc, ids) => { const l = vzDe(P, gc), on = e => (ids[e.r] || []).includes(e.pv);
+    return {rev: l.filter(on).reduce((s, e) => s + e.vdz, 0), tags: l.filter(on).length,
+      opo: l.filter(e => e.hoje === 1 && !on(e)).reduce((s, e) => s + e.vdz, 0)}; };
+
+  test('(1) a tag e as contagens seguem cada online novo com o mesmo payload; meta, Real e a reverter não mudam', async () => {
+    const est = {ids: {}};
+    const {page, ctx, erros} = await abre('normal', {entrar: {perfil: 'gc', gc: 'G2'},
+      troca: {'/data/payload.json': semRev, '/data/online.json': comCompra(est)}});
+    const P = await page.evaluate(() => P), l = vzDe(P, 'G2');
+    assert.ok(l.length > 1, 'o sintético tem Venda Zero na G2');
+    const a = await page.evaluate(LE);
+    assert.deepEqual([a.rev, a.tags], [0, 0]);
+    // um cliente compra; depois todos; depois o pedido do primeiro é cancelado
+    const todos = {}; l.forEach(e => (todos[e.r] = todos[e.r] || []).push(e.pv));
+    const semUm = {...todos, [l[0].r]: todos[l[0].r].filter(pv => pv !== l[0].pv)};
+    for(const ids of [{[l[0].r]: [l[0].pv]}, todos, semUm]){
+      est.ids = ids;
+      await page.evaluate(() => puxaOnline());
+      const d = await page.evaluate(LE), e = conta(P, 'G2', ids);
+      assert.deepEqual({rev: d.rev, tags: d.tags, opo: d.opo}, e);
+      assert.deepEqual([d.meta, d.real, d.gap, d.payload], [a.meta, a.real, a.gap, a.payload]);
+    }
+    // payload recarregado com o online em memória: a marca continua
+    await page.evaluate(() => recarregaPayload());
+    assert.equal((await page.evaluate(LE)).rev, conta(P, 'G2', semUm).rev);
+    assert.deepEqual(erros, []); await ctx.close();
+  });
+
+  test('(2) sem online.json e com o online de outro dia: valem os do payload', async () => {
+    for(const op of [{troca: {'/data/online.json': () => ''}}, {onlineCru: true}]){
+      const {page, ctx} = await abre('normal', {entrar: {perfil: 'gc', gc: 'G2'}, ...op});
+      const v = await page.evaluate(() => [ONLINE, VENDAZERO_CLIENTES === P.VENDAZERO_CLIENTES,
+        REVERTIDO_HOJE === P.REVERTIDO_HOJE, OPORTUNIDADE_HOJE === P.OPORTUNIDADE_HOJE]);
+      assert.deepEqual(v, [null, true, true, true]); await ctx.close();
+    }
+  });
+});

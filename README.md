@@ -1154,6 +1154,17 @@ Para o supervisor mandar ao vendedor no meio e no fim do dia o andamento de hoje
   `conferencia_real.test.js` (Diretoria, as 12 opções da entrada, três supervisões, o Back Office e os cartões de cada rota
   da 1ª supervisão de cada gerência, com o "Todas as rotas").
 
+### Revertidos da Venda Zero a cada online (29/12/2026; só front)
+
+O gerador marca o `revertido` do `VENDAZERO_CLIENTES` (e soma `REVERTIDO_HOJE` e `OPORTUNIDADE_HOJE`) no `payload.json`, com o
+online daquela rodada. Nas rodadas só do online (`--so-online`) o payload não muda, então a tag "Revertido" ficava parada
+na hora da última carga completa. Agora o front refaz a marca a cada `online.json` (`app.js`, `aplicaRevertidos`), com a
+**mesma regra do gerador**: revertido = o cliente está no `QUALQUER` da rota (comprou hoje qualquer um dos 17 agrupadores
+do painel). Mudam juntos a lista da Venda Zero, os "revertidos hoje" e a "agenda de hoje" em todas as telas; Meta, Real
+e "a reverter" são do mês e não mudam. O payload em memória não é alterado (Caderno e Painel de Ritmo seguem matinais).
+Sem online válido (sem arquivo ou de outro dia) e no fechamento valem os valores do payload. Testes: Parte RVZ do
+`front.test.js`.
+
 ### Online de outro dia (03/12/2026; só front)
 
 Em 03/12/2026 as rodadas de dados falharam desde cedo e o `online.json` publicado ficou com `updatedAt` = 02/12 16:00: o

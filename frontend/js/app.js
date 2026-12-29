@@ -112,7 +112,25 @@ function aplicaOnline(){
   const v = onlineValido(ONLINE_BRUTO) ? ONLINE_BRUTO : null;
   if(v === ONLINE) return false;
   ONLINE = v;
+  if(P) aplicaRevertidos();
   return true;
+}
+/* Revertidos da Venda Zero pelo online em uso (29/12/2026; README, "Revertidos da Venda Zero a cada online"). O gerador grava
+   `revertido`, REVERTIDO_HOJE e OPORTUNIDADE_HOJE no payload com o online DAQUELA rodada; nas rodadas só do online o payload
+   não muda e a tag "Revertido" ficava parada na hora da última carga completa. Aqui é a mesma regra do gerador
+   (payload.py): revertido = o cliente está no QUALQUER da rota. Só as globais mudam (cópias): o P fica como veio. Sem
+   online válido ou no fechamento valem os do payload. */
+function aplicaRevertidos(){
+  ({VENDAZERO_CLIENTES, REVERTIDO_HOJE, OPORTUNIDADE_HOJE} = P);
+  if(!ONLINE || !ONLINE.clientes || P.FECHAMENTO || !VENDAZERO_CLIENTES) return;
+  const vz = {}, rev = {...REVERTIDO_HOJE}, opo = {...OPORTUNIDADE_HOJE};
+  for(const r in VENDAZERO_CLIENTES){
+    const ids = new Set(onlineIds(r));
+    vz[r] = VENDAZERO_CLIENTES[r].map(e => ({...e, revertido: ids.has(e.pv)}));
+    rev[r] = vz[r].reduce((s, e) => s + (e.revertido ? e.vdz : 0), 0);
+    opo[r] = vz[r].reduce((s, e) => s + (e.hoje===1 && !e.revertido ? e.vdz : 0), 0);
+  }
+  VENDAZERO_CLIENTES = vz; REVERTIDO_HOJE = rev; OPORTUNIDADE_HOJE = opo;
 }
 // virou o dia de trabalho com o online de ontem (ou chegou o de hoje): redesenha sem esperar arquivo novo
 function confereOnline(){
@@ -260,7 +278,7 @@ const rotasListas = () => rotasVisiveis().filter(r=>!ehOculta(rotaSv(sel.gc, r))
 
 /* ---------- agregação ----------
    A conta é a de NUCLEO.agrega (nucleo.js, pura: também a do Painel de Ritmo em PDF); aqui com os campos de hoje
-   (revertidoHoje, oportunidadeHoje, semDadoHoje) do payload. */
+   (revertidoHoje e oportunidadeHoje pelo online em uso, aplicaRevertidos; semDadoHoje do payload). */
 function agrega(rotas){
   return NUCLEO.agrega(P, rotas, r=>nodo(sel.gc,r), {revertido:REVERTIDO_HOJE, oportunidade:OPORTUNIDADE_HOJE});
 }
