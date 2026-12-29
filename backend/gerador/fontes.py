@@ -190,7 +190,8 @@ def carregar_vendas(cons: Consulta, anomes: str, gcs_originais: list[str], rota:
     enquanto o resto do payload é do mês anterior).
     data_ontem: último dia útil fechado (DATA_ONTEM do payload). Com ele, as linhas WF Online só entram se o
     DATA_MOVIMENTO for DEPOIS dele (filtro_online_depois): o online do painel fica só com os pedidos ainda não
-    fechados. None (desconhecido) = o filtro de situação de sempre, como antes.
+    fechados. None = só o filtro de situação: é o caso desde 29/12/2026 (corte_do_online), e os pedidos
+    transferidos de outros dias do mês contam.
     """
     obj = M.OBJ_META
     sel = _colunas(cons, obj, [CM.ROTA, CM.CLIENTE, CM.AGRUPADOR, CM.COB_MES, CM.VOL_MES],
@@ -812,6 +813,16 @@ def _avisa_sem_data_ontem(data_ontem: date | None) -> None:
                     "('Inc. e Exp.'), como antes; pedidos de dias anteriores ainda não faturados podem entrar.")
 
 
+def corte_do_online(cal: Calendario) -> date | None:
+    """A data de corte do online desta rodada: None com M.ONLINE_CORTA_DIA_FECHADO desligado (29/12/2026: todos os
+    pedidos do mês ainda não faturados contam, como no Incentivo Q4); ligado, a de `calendario.corte_online`."""
+    if not M.ONLINE_CORTA_DIA_FECHADO:
+        return None
+    corte = calmod.corte_online(cal)
+    _avisa_sem_data_ontem(corte)
+    return corte
+
+
 def _juntar_itens_online(online: Online, carga) -> list[str]:
     """Põe o online dos itens no `Online` da rodada (ou deixa None, com o aviso) e devolve os avisos."""
     if carga is None:
@@ -842,13 +853,9 @@ def carregar(cons: Consulta, agora: datetime, rota: str | None = None, so_online
     online = Online(atualizado_em=agora, fechamento_mes=fechamento)
 
     if so_online:
-        # sem as consultas do mês não há calendário do Datasphere: o corte do online é o DATA_ONTEM do cálculo
-        # local (o mesmo calendário que esta rodada devolve)
+        # sem as consultas do mês não há calendário do Datasphere: vale o do cálculo local
         cal_local = calmod.calcular_local(hoje)
-        _avisa_sem_data_ontem(cal_local.data_ontem)
-        # em dia não útil o corte recua um dia útil (calmod.corte_online): os pedidos do último dia útil que
-        # ainda não foram faturados (antecipação no sábado) continuam no online
-        corte_local = calmod.corte_online(cal_local)
+        corte_local = corte_do_online(cal_local)   # None: os pedidos transferidos contam (M.ONLINE_CORTA_DIA_FECHADO)
         # online de hoje dos itens da planilha (chave `itensCaderno`): também aqui, que é a rodada que
         # atualiza o online.json a cada 10 min. Thread daemon, limite próprio; falhou ou demorou = a chave
         # fica fora e o arquivo sai como sempre.
@@ -897,25 +904,19 @@ def carregar(cons: Consulta, agora: datetime, rota: str | None = None, so_online
     carga_cli = caderno_clientes.iniciar(cons, cal, gcs, rota)
     # online de hoje dos itens da planilha (chave `itensCaderno` do online.json): consultas próprias, limite
     # próprio (M.ITENS_ONLINE_LIMITE_S). O ANOMES é sempre o de HOJE, como a consulta extra do online no
-    # fechamento, e o corte de data é o mesmo do painel (cal.data_ontem, abaixo).
+    # fechamento, e o corte de data é o mesmo do painel (corte_do_online).
+    corte_online = corte_do_online(cal)
     from . import itens_online, volume_cliente_itens
     # segmentação das rotas (campo "Segmentação Atual" da base): o MESMO objeto para as duas cargas abaixo, e
     # a consulta roda uma vez por rodada, dentro da thread daemon de quem chegar primeiro
     seg = volume_cliente_itens.segmentacao(cons, rota)
-    carga_io = itens_online.iniciar(cons, anomes_hoje, calmod.corte_online(cal), gcs, rota, seg=seg)
+    carga_io = itens_online.iniciar(cons, anomes_hoje, corte_online, gcs, rota, seg=seg)
     # volume por CLIENTE dos itens de volume nas rotas SEGMENTADAS (chave VOLUME_CLIENTE_ITENS): consulta
     # própria, limite próprio; falhou ou demorou = a chave fica fora e NENHUMA outra muda
     carga_vci = volume_cliente_itens.iniciar(cons, anomes, seg, rota)
     if cal.fechamento:
         online.fechamento_mes = fechamento or cal.mes_label
         log.warning("Fechamento do mês: Venda Zero indisponível (o giro do comodato já é do mês novo).")
-
-    # corte do online: só os pedidos DEPOIS do último dia útil fechado (filtro_online_depois). No fechamento é o
-    # último dia útil do mês de referência (M-1), então todo o mês novo passa: o online segue como antes. Em dia
-    # NÃO útil o corte recua um dia útil (calmod.corte_online, 18/12/2026): no sábado de antecipação o online traz
-    # também os pedidos da sexta ainda não faturados.
-    corte_online = calmod.corte_online(cal)
-    _avisa_sem_data_ontem(corte_online)
 
     def vendas():
         if not cal.fechamento:

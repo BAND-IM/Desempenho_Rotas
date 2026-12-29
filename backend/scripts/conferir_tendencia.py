@@ -3978,6 +3978,10 @@ def online_por_data(rel: Relatorio, cons: Consulta, estado: dict, anomes_hoje: s
           f"({calmod.nome_dia(corte)})** — ficam as linhas 'WF Online' com `DATA_MOVIMENTO gt` essa data."
           if corte else
           "Corte do online: **DATA_ONTEM nulo** — o termo novo não entra e o online fica como antes (aviso no log).")
+    if not M.ONLINE_CORTA_DIA_FECHADO:
+        rel.p("**O corte está desligado** (`M.ONLINE_CORTA_DIA_FECHADO`, 29/12/2026, a regra do Incentivo Q4): o gerador "
+              "publica TODAS as datas; o que esta seção chama de 'sai'/'fora' são os pedidos transferidos de dias já "
+              "fechados, que hoje contam no online.")
     rel.p(f"Mês do online: {anomes_hoje} · modo "
           f"{'FECHAMENTO (' + cal.mes_label + ')' if cal.fechamento else 'normal'}"
           + (f" · no fechamento o corte é o último dia útil do mês de referência, então todo o mês {anomes_hoje} "

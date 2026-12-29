@@ -9,6 +9,7 @@
 'use strict';
 const {test, before, after, describe} = require('node:test');
 const assert = require('node:assert/strict');
+const {ehAppAntigo, onlineSoNovos} = require('./online_novos_teste');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -553,6 +554,7 @@ async function abre(nome, {armazenado = {}, largura = 1200, altura = 1000, entra
                             if(m.type() === 'warning') avisos.push(m.text()); });
   // https: contexto seguro, como o GitHub Pages (a senha da Diretoria usa crypto.subtle, que o http não tem)
   troca = comMoldePreMapa({...TROCA_PADRAO, ...troca});
+  const appAntigo = !!troca['/js/app.js'] && ehAppAntigo(troca['/js/app.js'](fs.readFileSync(path.join(FRONT, 'js/app.js'), 'utf-8')));
   await page.route('https://painel.test/**', async rota => {
     const url = new URL(rota.request().url());
     let arq = url.pathname.startsWith('/data/') ? path.join(DADOS[fonte.nome], url.pathname.slice(6))
@@ -565,6 +567,9 @@ async function abre(nome, {armazenado = {}, largura = 1200, altura = 1000, entra
     let corpo = tr ? tr(fs.readFileSync(arq, 'utf-8')) : fs.readFileSync(arq);
     if(ehOnlineArq(url.pathname) && !onlineCru)
       corpo = hojeNoOnline(corpo, await diaDaPagina(page).catch(() => null));
+    // front ANTIGO dos antes x depois (de antes de 29/12/2026): o online das coberturas já sem os clientes cobertos no mês
+    if(ehOnlineArq(url.pathname) && appAntigo)
+      corpo = onlineSoNovos(corpo, JSON.parse(fs.readFileSync(path.join(DADOS[fonte.nome], 'payload.json'), 'utf-8')));
     // senhas (Diretoria e Back Office): o config.js servido leva os hashes das senhas de teste (senha_teste.js), nunca
     // as reais; e as gerências liberadas na entrada de `liberadas`
     // e a barra do Resumo de vendas de antes no fim das abas (`rsbox`, padrão true; 'config' = a do config.js)
@@ -2865,11 +2870,11 @@ describe('Parte K — "Meta batida!"', {skip: pular}, () => {
     const k = 'CCTM 2L PET';
     // põe Meta e Real de cobertura nas rotas: {rota: [meta, real]}
     const poeCob = (k, v) => page.evaluate(([k, v]) => { for(const r in v) Object.assign(nodo('', r).indicators[k], {meta: v[r][0], real: v[r][1]}); }, [k, v]);
-    const onlCob = (k, rs) => page.evaluate(([k, rs]) => rs.reduce((a, r) => a + (((ONLINE.rotas || {})[r] || {})[k] || 0), 0), [k, rs]);
+    const onlCob = (k, rs) => page.evaluate(([k, rs]) => rs.reduce((a, r) => a + (((ONLINE.clientes || {})[r] || {})[k] || []).filter(pv => !((COBERTOS[r] || {})[k] || []).includes(pv)).length, 0), [k, rs]);
     // como era antes: "meta do dia" = faltam hoje (ou a fatia do mês); verde e "no ritmo" se o online alcança
     const comoAntes = (k, rs) => page.evaluate(([k, rs]) => {
       const b = agrega(rs).ind[k], fatia = b.meta ? Math.ceil(b.meta / P.TOTAL_DIAS_UTEIS) : 0, md = b.gap > 0 ? b.gap : fatia;
-      const onl = rs.reduce((a, r) => a + (((ONLINE.rotas || {})[r] || {})[k] || 0), 0);
+      const onl = rs.reduce((a, r) => a + (((ONLINE.clientes || {})[r] || {})[k] || []).filter(pv => !((COBERTOS[r] || {})[k] || []).includes(pv)).length, 0);
       return {md, onl, ok: onl >= md};
     }, [k, rs]);
     // SV.G1.1 (2/2 e 3/2) e a Neutraliza 151 (2/2) alcançaram a meta; SV.G1.2 (1/4 e 1/4) não; a G1 (10/14) também não
@@ -16167,7 +16172,7 @@ describe('Parte AU — a caixa Online dos cards no fechamento do mês', {skip: p
           const b = agrega(rs).ind[k];
           if(!b || b.unavailable) return;
           const md = NUCLEO.metaDiaCobertura(b, P.TOTAL_DIAS_UTEIS), batida = coberturaBatida(b);
-          const soma = rs.reduce((a, r) => a + ((((ONLINE || {}).rotas || {})[r] || {})[k] || 0), 0);
+          const soma = rs.reduce((a, r) => a + ((((ONLINE || {}).clientes || {})[r] || {})[k] || []).filter(pv => !((COBERTOS[r] || {})[k] || []).includes(pv)).length, 0);
           const ok = batida || soma >= md;
           out[k] = {num: String(soma), rot: batida ? 'Meta batida!' : ok ? 'no ritmo' : `meta do dia ${md}`,
                     cls: `obox ${ok ? 'ok' : ''}`};
@@ -19961,7 +19966,7 @@ describe('Parte RV — Resumo de vendas nas Análises e no Back Office', {skip: 
         if(c.u == null) continue;
         const m = await page.evaluate(([k, rs]) => { const x = metricas(k, rs); return x && {md: x.md, onl: x.onl}; }, [l.k, rotasDe[c.cod]]);
         assert.equal(+c.md, m.md, `${l.k} ${c.cod}: meta do dia = a da cascata`);
-        assert.equal(+c.onl, rvOnlCob(O, l.k, rotasDe[c.cod]), `${l.k} ${c.cod}: online recontado`);
+        assert.equal(+c.onl, rvOnlCob(P, O, l.k, rotasDe[c.cod]), `${l.k} ${c.cod}: online recontado`);
       }
       // "Bateram a meta do dia" = as células verdes / as que têm cor
       for(const [b, ct] of Object.entries(r.conta)) ct.forEach(({cod, x, n: nn}) => {

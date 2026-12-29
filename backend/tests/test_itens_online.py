@@ -25,6 +25,7 @@ import re
 import sys
 import time
 import unittest
+import unittest.mock
 from datetime import date, datetime
 from pathlib import Path
 
@@ -183,6 +184,32 @@ def _online(**kw):
 
 
 # ---------------------------------------------------------------- a função pura (sem carga nenhuma)
+# O módulo confere a chave com o corte por data LIGADO (o caso mais exigente do filtro); desde 29/12/2026 ele está
+# desligado (M.ONLINE_CORTA_DIA_FECHADO): a TestPedidosTransferidos confere o padrão.
+_CORTE = unittest.mock.patch.object(M, "ONLINE_CORTA_DIA_FECHADO", True)
+
+
+def setUpModule():
+    _CORTE.start()
+
+
+def tearDownModule():
+    _CORTE.stop()
+
+
+class TestPedidosTransferidos(unittest.TestCase):
+    """O padrão (29/12/2026, a regra do Incentivo Q4): o pedido de outro dia ainda não faturado conta."""
+
+    def test_o_pedido_de_ontem_entra(self):
+        with unittest.mock.patch.object(M, "ONLINE_CORTA_DIA_FECHADO", False):
+            cons, _, o = _online()
+        d = o[M.CHAVE_ITENS_ONLINE]
+        self.assertEqual(d["volume"][NORMAL][PWD], 70.0)            # 20 de hoje + 50 de ONTEM
+        self.assertIn(8, d["clientes"][NORMAL][B2B])
+        self.assertEqual(d["faturamento"][NORMAL], 1600.0)          # 700 de hoje + 900 de ONTEM
+        self.assertFalse([c for c in cons.on.chamadas if CM.DATA in (c[2] or "")])
+
+
 class TestFormaDaChave(unittest.TestCase):
     def test_sem_carga_nao_ha_chave(self):
         self.assertEqual(IO.chave(None), (None, []))

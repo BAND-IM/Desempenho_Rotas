@@ -42,7 +42,7 @@ const ESPERADO = () => {
     let meta = 0, real = 0, onl = 0, tot = 0;
     rs.forEach(r => { const b = nodo('', r).indicators[k]; if(!b || b.unavailable) return;
       const s = new Set((COBERTOS[r] || {})[k] || []), o = (OC[r] || {})[k] || [];
-      meta += b.meta || 0; real += b.real || 0; onl += o.length; o.forEach(i => s.add(i)); tot += s.size; });
+      meta += b.meta || 0; real += b.real || 0; o.forEach(i => { if(P.FECHAMENTO || !s.has(i)) onl++; s.add(i); }); tot += s.size; });
     return {meta, real, onl, tot, pct: meta ? Math.round(tot / meta * 100) : null};
   })])};
 };

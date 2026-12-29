@@ -152,6 +152,12 @@ ROTAS_IGNORAR_PREFIXOS = ("EV",)
 # Pedidos de hoje (WF Online): só a situação 'Inc. e Exp.' conta (fora 'Cancelado' e 'Reprovado').
 # As linhas Basis (faturado) e Meta NEG (meta por cliente) vêm da mesma consulta e não são filtradas.
 FILTRO_PEDIDOS_ONLINE = f"({ColMeta.FONTE} ne 'WF Online' or {ColMeta.SITUACAO_PEDIDO} eq 'Inc. e Exp.')"
+# Corte do online por data (`fontes.filtro_online_depois`, decisão da Karen de 04/12/2026): DESLIGADO em 29/12/2026 por
+# decisão do Fernandes, para o online ficar com a regra do Incentivo Q4. Os pedidos do mês com situação 'Inc. e Exp.'
+# ainda não faturados contam no online de hoje seja qual for o dia em que foram digitados (os transferidos inclusive);
+# pedido faturado sai da linha 'WF Online' e vai para o Real. True = volta o corte (só DATA_MOVIMENTO depois do último
+# dia útil fechado; em dia não útil, `calendario.corte_online`).
+ONLINE_CORTA_DIA_FECHADO = False
 # Nota fiscal cancelada não é venda (decisão de 26/10/2026): fora da consulta de vendas, ou seja, da cobertura do mês
 # (todos os indicadores) e das compras do mês ("sem compra"); as linhas do online ('WF Online') e da meta por cliente
 # ('Meta NEG') continuam. Toda linha tem NF_STATUS_Nota_Fiscal ('Acertado', 'Em Aberto', 'Cancelada', 'Meta NEG',
