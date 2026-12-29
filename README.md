@@ -149,8 +149,8 @@ fechamento do mês; o cron não usa), `--fechamento "Setembro/26"` (só sobrepõ
   numa rota EV* entra no total da gerência deles (ver "Clientes em rotas eventuais" abaixo).
 - **Cobertura**: cliente com `FX_COBERTURA_REALIZADO > 0` no agrupador (13 agrupadores do painel).
 - **Online**: medidas `*_WF_ONLINE` (pedidos de hoje), só as linhas `FONTE = 'WF Online'` com
-  `SITUACAO_Pedido = 'Inc. e Exp.'` **e `DATA_MOVIMENTO` depois do último dia útil fechado** (`DATA_ONTEM`;
-  decisão da Karen de 04/12/2026, ver "O online só com os pedidos depois do último dia útil fechado"). Em dia
+  `SITUACAO_Pedido = 'Inc. e Exp.'`, de **qualquer dia do mês** (os transferidos contam até serem faturados; decisão do
+  Fernandes de 29/12/2026, ver "Online igual ao do Incentivo Q4"). Em dia
   útil, das 07:00 às 18:45, se a consulta vier sem
   nenhum cliente online (o Datasphere em recarga: 0 às 09:28 de 19/10/2026, 199 rotas às 10:13) e o
   `online.json` publicado for do mesmo dia e tiver dados, ele fica (o vazio não é gravado) e o log avisa.
@@ -1304,7 +1304,7 @@ Karen: **online cujo dia de trabalho não é o de hoje é tratado como "sem onli
   chaves `INC HEINEKEN`, `INC EISENBAHN 600ML` e `INC HEINEKEN 600ML`, e não entram no ICS, nos Novos Negócios, no
   Resumo nem no "ritmo de coberturas").
   - Regras de dado do ICS: meta de cobertura por rota; Real = clientes distintos com cobertura no mês; online =
-    clientes com compra hoje. **O Real segue o ICS** (PN-50, 11/11/2026; R-INC-01): rota com linha de meta do item com
+    clientes com pedido hoje ainda não cobertos no mês (29/12/2026). **O Real segue o ICS** (PN-50, 11/11/2026; R-INC-01): rota com linha de meta do item com
     META_COBERTURA **0** entra com Meta 0 e o Real dela (como nos itens do ICS), nas somas, na cascata, no botão Clientes,
     no "x / n itens na meta", no bloco do Resumo e no online do item; rota **sem linha** de meta do item fica fora de todas
     as somas e listas dele. **O escopo não precisa de rota com meta** (PN-68, 24/11/2026; decisão da Karen): o item com
@@ -3512,7 +3512,34 @@ Diferenças em relação ao arquivo que era montado à mão:
   rotas na proporção das geladeiras (diferença de até ±1 por rota em relação ao arquivo antigo).
 - **Metas da G3** e a rota nova **151** (SV.G1.5) refletem o que está hoje no Datasphere.
 
+### Online igual ao do Incentivo Q4 (29/12/2026)
+
+Decisão do Fernandes: o online do painel segue a regra da página do Incentivo Q4 (Todos a Bordo). São duas mudanças.
+
+1. **Coberturas: só os clientes ainda não cobertos no mês** (só front; `app.js`, `soNaoCobertos`/`onlineNovos`/
+   `onlineCob`). A caixa Online dos cards, a coluna Online da cascata, o Resumo, o Resumo de vendas das Análises e os itens
+   de cobertura da Prêmia Band contam os clientes com pedido hoje **fora do `COBERTOS`** da rota no item (nos itens da
+   planilha, fora do `COBERTOS_CADERNO`). Antes contavam todos os clientes com pedido, inclusive quem já tinha comprado o
+   item no mês. Com isso **Real + Online = o "Real + Online" da cascata**, que já era por clientes distintos e não muda;
+   a Diferença, o %, os selos e as listas também não. A cor da caixa pode mudar (menos clientes contra a mesma meta do
+   dia). No **fechamento** a caixa segue com todos os pedidos de hoje (R-MES-08: o online já é do mês novo). O
+   `online.json` não muda de forma e o `QUALQUER` (Venda Zero, sem compra, agenda) continua com todo pedido.
+2. **Pedidos transferidos contam no online de hoje** (back-end; volume e coberturas). O corte por data de 04/12/2026
+   (seção seguinte) está **desligado** em `mapeamento.ONLINE_CORTA_DIA_FECHADO = False`: todo pedido do mês
+   `Inc. e Exp.` ainda não faturado entra, seja qual for o dia em que foi digitado, na rodada completa, na só-online e no
+   `itensCaderno`. Pedido faturado sai da linha 'WF Online' e vai para o Real, então não há dupla contagem (achado da E17,
+   04/12/2026). Consequência conhecida: num dia em que os pedidos da véspera não forem exportados, eles aparecem no online
+   de hoje. `True` volta a regra de 04/12/2026 sem outra mudança.
+
+Diferenças que continuam contra o Q4: lá o volume e a cobertura vão pela rota da **meta** e sem as rotas eventuais (EV*)
+no Real; aqui, pela rota do cliente. Testes: `TestPedidosTransferidos` (`test_online_dia.py` e `test_itens_online.py`) e
+as recontagens do online no front (`cascata_`, `resumo_tab_`, `premia_` e `resumo_vendas_invariantes.js`). Nos antes x
+depois, o front antigo recebe o online sem os clientes cobertos (`frontend/tests/online_novos_teste.js`).
+
 ### O online só com os pedidos depois do último dia útil fechado (seção E17)
+
+> **Desligado desde 29/12/2026** (`M.ONLINE_CORTA_DIA_FECHADO`; ver a seção anterior). O texto abaixo descreve a regra
+> com o corte ligado; a E17 segue medindo quanto do online é de dias já fechados.
 
 **Decisão da Karen, 04/12/2026.** A BAND trabalha com **pedido imediato**: o vendedor digita e o pedido é
 faturado no mesmo dia. O volume dele tem de aparecer no **online** do dia, não no Real. A consulta do online

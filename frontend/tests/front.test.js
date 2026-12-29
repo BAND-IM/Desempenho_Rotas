@@ -9,6 +9,7 @@
 'use strict';
 const {test, before, after, describe} = require('node:test');
 const assert = require('node:assert/strict');
+const {ehAppAntigo, onlineSoNovos} = require('./online_novos_teste');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -553,6 +554,7 @@ async function abre(nome, {armazenado = {}, largura = 1200, altura = 1000, entra
                             if(m.type() === 'warning') avisos.push(m.text()); });
   // https: contexto seguro, como o GitHub Pages (a senha da Diretoria usa crypto.subtle, que o http não tem)
   troca = comMoldePreMapa({...TROCA_PADRAO, ...troca});
+  const appAntigo = !!troca['/js/app.js'] && ehAppAntigo(troca['/js/app.js'](fs.readFileSync(path.join(FRONT, 'js/app.js'), 'utf-8')));
   await page.route('https://painel.test/**', async rota => {
     const url = new URL(rota.request().url());
     let arq = url.pathname.startsWith('/data/') ? path.join(DADOS[fonte.nome], url.pathname.slice(6))
@@ -565,6 +567,9 @@ async function abre(nome, {armazenado = {}, largura = 1200, altura = 1000, entra
     let corpo = tr ? tr(fs.readFileSync(arq, 'utf-8')) : fs.readFileSync(arq);
     if(ehOnlineArq(url.pathname) && !onlineCru)
       corpo = hojeNoOnline(corpo, await diaDaPagina(page).catch(() => null));
+    // front ANTIGO dos antes x depois (de antes de 29/12/2026): o online das coberturas já sem os clientes cobertos no mês
+    if(ehOnlineArq(url.pathname) && appAntigo)
+      corpo = onlineSoNovos(corpo, JSON.parse(fs.readFileSync(path.join(DADOS[fonte.nome], 'payload.json'), 'utf-8')));
     // senhas (Diretoria e Back Office): o config.js servido leva os hashes das senhas de teste (senha_teste.js), nunca
     // as reais; e as gerências liberadas na entrada de `liberadas`
     // e a barra do Resumo de vendas de antes no fim das abas (`rsbox`, padrão true; 'config' = a do config.js)
@@ -2865,11 +2870,11 @@ describe('Parte K — "Meta batida!"', {skip: pular}, () => {
     const k = 'CCTM 2L PET';
     // põe Meta e Real de cobertura nas rotas: {rota: [meta, real]}
     const poeCob = (k, v) => page.evaluate(([k, v]) => { for(const r in v) Object.assign(nodo('', r).indicators[k], {meta: v[r][0], real: v[r][1]}); }, [k, v]);
-    const onlCob = (k, rs) => page.evaluate(([k, rs]) => rs.reduce((a, r) => a + (((ONLINE.rotas || {})[r] || {})[k] || 0), 0), [k, rs]);
+    const onlCob = (k, rs) => page.evaluate(([k, rs]) => rs.reduce((a, r) => a + (((ONLINE.clientes || {})[r] || {})[k] || []).filter(pv => !((COBERTOS[r] || {})[k] || []).includes(pv)).length, 0), [k, rs]);
     // como era antes: "meta do dia" = faltam hoje (ou a fatia do mês); verde e "no ritmo" se o online alcança
     const comoAntes = (k, rs) => page.evaluate(([k, rs]) => {
       const b = agrega(rs).ind[k], fatia = b.meta ? Math.ceil(b.meta / P.TOTAL_DIAS_UTEIS) : 0, md = b.gap > 0 ? b.gap : fatia;
-      const onl = rs.reduce((a, r) => a + (((ONLINE.rotas || {})[r] || {})[k] || 0), 0);
+      const onl = rs.reduce((a, r) => a + (((ONLINE.clientes || {})[r] || {})[k] || []).filter(pv => !((COBERTOS[r] || {})[k] || []).includes(pv)).length, 0);
       return {md, onl, ok: onl >= md};
     }, [k, rs]);
     // SV.G1.1 (2/2 e 3/2) e a Neutraliza 151 (2/2) alcançaram a meta; SV.G1.2 (1/4 e 1/4) não; a G1 (10/14) também não
@@ -3159,7 +3164,8 @@ describe('Parte L — aba Todos a Bordo', {skip: pular}, () => {
     assert.deepEqual([c['INC HEINEKEN'].cl, c['INC HEINEKEN'].big, c['INC HEINEKEN'].ok, c['INC HEINEKEN'].acao,
                       c['INC HEINEKEN'].opo], ['Meta 2 Real 1 Diferença 0', '▲50%', true, '✓ BATEU!', 'oportunidades do dia 2']);
     // (Diferença = (Real + online de hoje) − Meta: Real [a] + online [a, b] = 2 clientes distintos; o % continua só o Real)
-    assert.deepEqual(c['INC HEINEKEN'].obox, ['obox ok', '2', 'no ritmo']);
+    // caixa Online (29/12/2026): só o b, ainda não coberto no mês
+    assert.deepEqual(c['INC HEINEKEN'].obox, ['obox ok', '1', 'no ritmo']);
     // Real >= Meta: "Meta batida!" na caixa do Online (regra do ICS); 150% pela conta Real / Meta
     assert.deepEqual([c['INC EISENBAHN 600ML'].big, c['INC EISENBAHN 600ML'].obox], ['▲150%', ['obox ok', '0', 'Meta batida!']]);
     assert.deepEqual([c['INC HEINEKEN 600ML'].big, c['INC HEINEKEN 600ML'].obox], ['▲100%', ['obox ok', '1', 'Meta batida!']]);
@@ -9671,8 +9677,8 @@ describe('Parte AG — cascata com Dif (Real + Online), selo e cards com Diferen
   test('selo "✓ META BATIDA": Real + online >= Meta (coberturas: clientes distintos); sem selo com o cliente coberto comprando de novo', async () => {
     const {page, ctx, erros} = await abre('normal', {entrar: {perfil: 'gc', gc: 'G1'}, largura: 1280, aba: 'ICS_GC'});
     // KS TT: G111 com meta 3 e Real 1 (cliente a); caso 1: online [a, b, c] -> 1 + 2 = 3 >= 3 (selo); caso 2: online [a]
-    // (o mesmo cliente) -> 1 + 0 < 3, sem selo, mesmo com Real + caixa do Online = 2 ... e caso 3: online [a, a2] em que a2
-    // também já está coberto: Real 2, caixa 2, Real + caixa 4 >= 3 mas clientes distintos = 2 < 3
+    // (o mesmo cliente) -> 1 + 0 < 3, sem selo; caso 3: online [a, a2] em que a2 também já está coberto: 2 clientes distintos
+    // < 3. Desde 29/12/2026 a caixa Online só conta os ainda não cobertos (0 nos casos 2 e 3)
     const caso = (cob, onl) => page.evaluate(([cob, onl]) => {
       const k = 'CCTM 2L PET', rs = ['G111', 'G112', 'G121', 'G122'];
       for(const r of rs){
@@ -9698,14 +9704,14 @@ describe('Parte AG — cascata com Dif (Real + Online), selo e cards com Diferen
     await caso([0], [0]);
     await abreSv();
     c = await linhas();
-    assert.ok(c.linhas.filter(l => !l.off && !l.fim).every(l => !l.bat && !l.selo && l.ro === 2 && l.real === 2 && l.onl === 2), 'caso 2: sem selo');
+    assert.ok(c.linhas.filter(l => !l.off && !l.fim).every(l => !l.bat && !l.selo && l.ro === 2 && l.real === 2 && l.onl === 0), 'caso 2: sem selo, e a caixa Online não conta quem já está coberto');
     await CASC_INV.confereNivel(page, 'caso 2');
     await page.keyboard.press('Escape');
     await caso([0, 1], [0, 1]);
     await abreSv();
     c = await linhas();
     const l = c.linhas[0];
-    assert.ok(l.real + l.onl >= l.meta && l.ro < l.meta && !l.bat, `caso 3: Real ${l.real} + caixa ${l.onl} >= Meta ${l.meta}, distintos ${l.ro}`);
+    assert.ok(l.onl === 0 && l.ro === l.real && l.ro < l.meta && !l.bat, `caso 3: Real ${l.real}, caixa ${l.onl}, Meta ${l.meta}, distintos ${l.ro}`);
     assert.equal(l.difTxt, '-2');
     assert.equal(l.difSub, '67% da meta com online');
     await CASC_INV.confereNivel(page, 'caso 3');
@@ -16167,7 +16173,7 @@ describe('Parte AU — a caixa Online dos cards no fechamento do mês', {skip: p
           const b = agrega(rs).ind[k];
           if(!b || b.unavailable) return;
           const md = NUCLEO.metaDiaCobertura(b, P.TOTAL_DIAS_UTEIS), batida = coberturaBatida(b);
-          const soma = rs.reduce((a, r) => a + ((((ONLINE || {}).rotas || {})[r] || {})[k] || 0), 0);
+          const soma = rs.reduce((a, r) => a + ((((ONLINE || {}).clientes || {})[r] || {})[k] || []).filter(pv => !((COBERTOS[r] || {})[k] || []).includes(pv)).length, 0);
           const ok = batida || soma >= md;
           out[k] = {num: String(soma), rot: batida ? 'Meta batida!' : ok ? 'no ritmo' : `meta do dia ${md}`,
                     cls: `obox ${ok ? 'ok' : ''}`};
@@ -17941,10 +17947,10 @@ describe('Parte PC — Prêmia Band: online, oportunidades, listas e BATEU! com 
     const {page, ctx, erros} = await abre('pb', {entrar: {perfil: 'rota', gc: 'G1', rota: 'G111'}, aba: 'PREMIA'});
     await filtra(page, {aba: 'PREMIA'});
     await confere(page, P, {nivel: 'rota', rota: 'G111'}, 'G111');
-    // Sprite Individual na G111: Real 2 (1º e 2º PVs), online = 1º PV (já comprou) e 3º (novo) -> caixa 2, Real ∪ online 3
+    // Sprite Individual na G111: Real 2 (1º e 2º PVs), online = 1º PV (já comprou) e 3º (novo) -> caixa 1 (só o novo, 29/12/2026), Real ∪ online 3
     const sp = await card(page, 'PB itc SPRITE INDIVIDUAL');
-    assert.deepEqual([sp.onl, sp.ro, sp.dif], ['2', '3', 'Diferença -7']);
-    assert.match(sp.cr, /^Online 2 (meta do dia \d+|no ritmo)$/);
+    assert.deepEqual([sp.onl, sp.ro, sp.dif], ['1', '3', 'Diferença -7']);
+    assert.match(sp.cr, /^Online 1 (meta do dia \d+|no ritmo)$/);
     const b2 = await card(page, 'PB itc B2B');
     assert.deepEqual([b2.onl, b2.ro, b2.dif], ['1', '2', 'Diferença -6']);
     // volume: rota sem o item = card "Sem meta"; faturamento com o online negativo
@@ -17988,7 +17994,7 @@ describe('Parte PC — Prêmia Band: online, oportunidades, listas e BATEU! com 
     await filtra(page, {aba: 'PREMIA'});
     await page.evaluate(() => { ONLINE.itensCaderno.clientes.G111.B2B = [P.COBERTOS_CADERNO.G111.B2B[0], 90001, 90002, 90003, 90004, 90005, 90006, 90007]; render(); });
     await confere(page, P, {nivel: 'rota', rota: 'G111'}, 'B2B união');
-    assert.deepEqual(Object.values(await card(page, 'PB itc B2B')).slice(0, 3), ['8', '8', '1']);
+    assert.deepEqual(Object.values(await card(page, 'PB itc B2B')).slice(0, 3), ['7', '8', '1']);
     // a Executiva e o Back Office não contam o online no "x / n" (só o card do topo das abas)
     assert.deepEqual(erros, []);
     await ctx.close();
@@ -19961,7 +19967,7 @@ describe('Parte RV — Resumo de vendas nas Análises e no Back Office', {skip: 
         if(c.u == null) continue;
         const m = await page.evaluate(([k, rs]) => { const x = metricas(k, rs); return x && {md: x.md, onl: x.onl}; }, [l.k, rotasDe[c.cod]]);
         assert.equal(+c.md, m.md, `${l.k} ${c.cod}: meta do dia = a da cascata`);
-        assert.equal(+c.onl, rvOnlCob(O, l.k, rotasDe[c.cod]), `${l.k} ${c.cod}: online recontado`);
+        assert.equal(+c.onl, rvOnlCob(P, O, l.k, rotasDe[c.cod]), `${l.k} ${c.cod}: online recontado`);
       }
       // "Bateram a meta do dia" = as células verdes / as que têm cor
       for(const [b, ct] of Object.entries(r.conta)) ct.forEach(({cod, x, n: nn}) => {

@@ -34,6 +34,7 @@
 'use strict';
 const {test, before, after, describe} = require('node:test');
 const assert = require('node:assert/strict');
+const {ehAppAntigo, onlineSoNovos} = require('./online_novos_teste');
 const fs = require('node:fs');
 const path = require('node:path');
 const {execSync} = require('node:child_process');
@@ -104,6 +105,7 @@ const semDvAntigo = corpo => { const t = String(corpo); return t.includes("const
 async function abre(largura = 1440, tema, troca = {}, {rsbox = true, altura = 1000} = {}){
   troca = comMoldePreMapa(troca);
   if(troca['/css/app.css']){ const css = troca['/css/app.css']; troca = {...troca, '/css/app.css': () => String(css()) + '\n' + ESCALA_PC_CSS}; }
+  const appAntigo = !!troca['/js/app.js'] && ehAppAntigo(troca['/js/app.js']());
   const ctx = await browser.newContext({viewport: {width: largura, height: altura}});
   const page = await ctx.newPage();
   if(tema) await page.addInitScript(t => { try { localStorage.setItem('drotas_entrada', t); } catch(e){} }, tema);
@@ -121,6 +123,9 @@ async function abre(largura = 1440, tema, troca = {}, {rsbox = true, altura = 10
     const dia = url.pathname === '/data/online.json' && !process.env.ONLINE_CRU
       ? await page.evaluate(() => typeof diaTrabalho === 'function' ? diaTrabalho() : '').catch(() => '') : '';
     if(dia) body = String(body).replace(/("updatedAt":")\d{4}-\d\d-\d\d(T)/, `$1${dia}$2`);
+    // front de antes de 29/12/2026 (antes x depois): o online das coberturas já sem os clientes cobertos no mês
+    if(url.pathname === '/data/online.json' && appAntigo)
+      body = onlineSoNovos(body, JSON.parse(String(troca['/data/payload.json'] ? troca['/data/payload.json']() : fs.readFileSync(PAYLOAD, 'utf-8'))));
     // senha da Diretoria: hashes de teste; e todas as gerências liberadas na entrada (senha_teste.js)
     // e a barra do Resumo de vendas de antes (rsbox: true = como os blocos antigos; 'config' = a do config.js)
     if(url.pathname === '/js/config.js') body = trocaRsBox(trocaHashBo(trocaNomes(trocaLiberadas(trocaHash(body)))), rsbox);

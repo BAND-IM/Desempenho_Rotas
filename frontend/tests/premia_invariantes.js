@@ -22,14 +22,15 @@
 const FONTES = {itv: {campo: 'v', tab: 'IND_VOL'}, itc: {campo: 'c', tab: 'IND_COB'}, itf: {campo: 'f', tab: 'IND_FAT'}};
 const ONL = {itv: 'volume', itc: 'clientes', itf: 'faturamento'};
 // online de hoje do item da chave nas rotas (null sem o dado: sem online, sem itensCaderno, item fora das IND_*)
-function onlChave(ON, it, rs){
+// (cobertura: só os clientes com pedido hoje ainda não cobertos no mês, 29/12/2026; no fechamento, todos os de hoje)
+function onlChave(P, ON, it, rs){
   const I = ON && ON.itensCaderno;
   if(!I || !Array.isArray(I[FONTES[it.fonte].tab]) || !I[FONTES[it.fonte].tab].includes(it.chave) || !I[ONL[it.fonte]]) return null;
   let t = 0;
   for(const r of rs){
     if(it.fonte === 'itf') t += I.faturamento[r] || 0;
     else if(it.fonte === 'itv') t += (I.volume[r] || {})[it.chave] || 0;
-    else t += ((I.clientes[r] || {})[it.chave] || []).length;
+    else { const ja = new Set(P.FECHAMENTO ? [] : cobCad(P, it, r)); t += ((I.clientes[r] || {})[it.chave] || []).filter(pv => !ja.has(pv)).length; }
   }
   return t;
 }
@@ -109,7 +110,7 @@ function esperado(P, ON, rotas, itens, op){
       }
     }
     if(it.fonte !== 'ind' && rs.length){
-      onl = onlChave(ON, it, rs);
+      onl = onlChave(P, ON, it, rs);
       const temCob = !!P.COBERTOS_CADERNO;
       if(online && onl != null && (it.fonte !== 'itc' || temCob)){
         if(it.fonte !== 'itc') ro = real + onl;

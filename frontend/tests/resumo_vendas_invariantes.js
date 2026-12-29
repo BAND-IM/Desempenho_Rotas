@@ -39,7 +39,9 @@ function rvVolume(P, O, k, rotas){
   }
   return tem ? {md, onl} : null;
 }
-const rvOnlCob = (O, k, rotas) => rotas.reduce((a, r) => a + (((O.rotas || {})[r] || {})[k] || 0), 0);
+// coberturas: clientes com pedido hoje ainda não cobertos no mês (29/12/2026); no fechamento, todos os de hoje
+const rvOnlCob = (P, O, k, rotas) => rotas.reduce((a, r) => { const ja = new Set(P.FECHAMENTO ? [] : ((P.COBERTOS || {})[r] || {})[k] || []);
+  return a + (((O.clientes || {})[r] || {})[k] || []).filter(pv => !ja.has(pv)).length; }, 0);
 const rvFmt = v => Math.round(v).toLocaleString('pt-BR');
 
 /* cartões da visão Rota e do Consolidado (16/12/2026), direto dos JSONs: agenda (CLIENTES_HOJE x QUALQUER do online),

@@ -2568,7 +2568,7 @@ function caixaOnline(k, rotas, b){
      em todas as rodadas do fechamento, que ainda pintava a caixa de verde ("no ritmo"). */
   if(P.FECHAMENTO){
     if(!ONLINE) return `<div class="obox nd"><b>—</b><span>online hoje</span></div>`;
-    const onl = rotas.reduce((a,r)=>a+(((ONLINE.rotas||{})[r]||{})[k]||0),0);
+    const onl = onlineCob(k, rotas);
     return `<div class="obox nd">${numObox(onl)}
     <span>online hoje</span></div>`;
   }
@@ -2577,7 +2577,7 @@ function caixaOnline(k, rotas, b){
   const batida = coberturaBatida(b);
   if(!ONLINE)
     return `<div class="obox ${batida?'ok':'nd'}"><b>—</b><span>${batida ? META_BATIDA : `meta do dia ${metaDia}`}</span></div>`;
-  const soma = rotas.reduce((a,r)=>a+(((ONLINE.rotas||{})[r]||{})[k]||0),0);
+  const soma = onlineCob(k, rotas);
   const ok = batida || soma>=metaDia;
   return `<div class="obox ${ok?'ok':''}">${numObox(soma)}
     <span>${batida ? META_BATIDA : ok?'no ritmo':`meta do dia ${metaDia}`}</span></div>`;
@@ -2617,6 +2617,17 @@ function listaClientes(rotas, filtro){
 function onlineIds(r, k){
   return ((ONLINE && ONLINE.clientes || {})[r] || {})[k || 'QUALQUER'] || [];
 }
+/* Online das COBERTURAS (decisão do Fernandes, 29/12/2026, a regra do Incentivo Q4): clientes com pedido hoje que ainda NÃO
+   estão cobertos no mês na rota (fora do COBERTOS; os itens da CADERNO_ITENS, fora do COBERTOS_CADERNO). Quem já comprou o
+   item no mês não conta de novo, então Real + Online = a realOnline. No fechamento o online já é do mês novo e o COBERTOS
+   é do mês fechado: conta todos os pedidos de hoje (R-MES-08). O QUALQUER (Venda Zero, sem compra, agenda) não passa aqui. */
+function soNaoCobertos(pvs, cobertos){
+  if(P.FECHAMENTO || !pvs.length || !cobertos.length) return pvs;
+  const cob = new Set(cobertos);
+  return pvs.filter(pv=>!cob.has(pv));
+}
+const onlineNovos = (r, k) => soNaoCobertos(onlineIds(r, k), ((COBERTOS[r] || {})[k]) || []);
+const onlineCob = (k, rotas) => rotas.reduce((a, r)=>a + onlineNovos(r, k).length, 0);
 function itemHtml(r,c,extra,online){
   return `<div class="item ${online?'riscado':''}"><div><div class="nm">${esc(c[1])}${online?' <span class="tagOnline">Venda Online</span>':''}</div>
     <div class="sb">${esc(SEGS[c[2]]||'—')} · rota ${esc(r)} · ${esc(DIAS[c[3]]||'sem agenda')}</div></div>
@@ -2816,7 +2827,7 @@ function metricas(k, rotas){
     const onl = rotas.reduce((a,r)=>a+soma('volume', r),0);
     return {b, onl, md:fech ? null : b.metaDia, dir:fech ? b.pctReal : b.pctTendencia, ro:realOnline(k, rotas, b, onl)};
   }
-  return {b, onl:rotas.reduce((a,r)=>a+soma('rotas', r),0), md:fech ? null : NUCLEO.metaDiaCobertura(b, P.TOTAL_DIAS_UTEIS), dir:b.pct,
+  return {b, onl:onlineCob(k, rotas), md:fech ? null : NUCLEO.metaDiaCobertura(b, P.TOTAL_DIAS_UTEIS), dir:b.pct,
           ro:realOnline(k, rotas, b)};
 }
 
@@ -3378,7 +3389,8 @@ const fmtRs = v => `R$ ${Math.round(v || 0).toLocaleString('pt-BR')}`;
 /* online de hoje dos itens da chave (Etapa B, KO, 09/12/2026): online.json -> itensCaderno (gerador, PR #91), ESPARSO
    (rota sem pedido do item não aparece = 0) e com os itens pelo NOME (as mesmas IND_* da CADERNO_ITENS). Nenhuma conta
    nova, as do painel:
-   - cobertura (Sprite Individual, B2B clientes): caixa Online = clientes distintos com pedido hoje (itensCaderno.clientes),
+   - cobertura (Sprite Individual, B2B clientes): caixa Online = clientes com pedido hoje (itensCaderno.clientes) ainda não
+     cobertos no mês (soNaoCobertos, 29/12/2026),
      com a régua do ICS (meta do dia = NUCLEO.metaDiaCobertura, R-COB-06); Real + online = clientes distintos no Real ou no
      online (COBERTOS_CADERNO ∪ itensCaderno.clientes, como a realMaisOnline; R-COB-07); oportunidades do dia = clientes
      da agenda de hoje (CLIENTES_HOJE) fora do COBERTOS_CADERNO (o critério do OPORTUNIDADES_DIA do gerador); lista de
@@ -3395,7 +3407,7 @@ function onlPb(it, rotas){
   if(!I || !f || !Array.isArray(I[f.tab]) || !I[f.tab].includes(it.chave) || !I[PB_ONL[it.fonte]]) return null;
   if(it.fonte==='itf') return rotas.reduce((a, r) => a + (I.faturamento[r] || 0), 0);
   if(it.fonte==='itv') return rotas.reduce((a, r) => a + ((I.volume[r] || {})[it.chave] || 0), 0);
-  return rotas.reduce((a, r) => a + ((I.clientes[r] || {})[it.chave] || []).length, 0);
+  return rotas.reduce((a, r) => a + soNaoCobertos(pvsOnlPb(it, r), cobPb(it, r)).length, 0);
 }
 // PVs com pedido hoje do item de cobertura na rota / PVs que já compraram no mês (COBERTOS_CADERNO)
 const pvsOnlPb = (it, r) => (((icOnline() || {}).clientes || {})[r] || {})[it.chave] || [];

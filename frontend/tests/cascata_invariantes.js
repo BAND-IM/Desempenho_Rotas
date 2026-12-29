@@ -27,7 +27,10 @@ const LE_CASCATA = () => {
   let gs = gruposDo(ctx, k, true);
   if(inc) gs = gs.filter(g => !g.off && rotasInc(k, g.rotas).length);
   const ind = r => (nodo('', r) || {indicators: {}}).indicators[k];
-  const onl = rs => rs.reduce((a, r) => a + ((((ONLINE && ONLINE[vol ? 'volume' : 'rotas']) || {})[r] || {})[k] || 0), 0);
+  // coberturas: só os clientes com pedido hoje ainda não cobertos no mês (29/12/2026); no fechamento, todos os de hoje
+  const onlC = r => { const l = (((ONLINE && ONLINE.clientes) || {})[r] || {})[k] || [], cob = P.FECHAMENTO ? [] : (COBERTOS[r] || {})[k] || [];
+    return l.filter(pv => !cob.includes(pv)).length; };
+  const onl = rs => rs.reduce((a, r) => a + (vol ? (((ONLINE && ONLINE.volume) || {})[r] || {})[k] || 0 : onlC(r)), 0);
   const roIndep = rs => {
     if(P.FECHAMENTO || !ONLINE) return null;
     if(vol){ const b = agrega(rs).ind[k]; return b && !b.unavailable ? b.real + onl(rs) : null; }

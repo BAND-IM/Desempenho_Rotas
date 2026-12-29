@@ -5,6 +5,10 @@ Confere o termo novo do $filter (`fontes.filtro_online_depois`) em cada caso de 
 segunda, dia seguinte a feriado, sábado, fechamento e DATA_ONTEM nulo —, que ele entra SÓ na consulta de vendas
 (as linhas Basis e Meta NEG continuam inteiras) e que, com o Datasphere aplicando o filtro, o online fica só com
 os pedidos do período aberto.
+
+Desde 29/12/2026 (decisão do Fernandes, a regra do Incentivo Q4) o corte está DESLIGADO
+(`M.ONLINE_CORTA_DIA_FECHADO`): as classes do corte rodam com ele ligado e a TestPedidosTransferidos confere o
+padrão, em que o pedido de outro dia ainda não faturado conta no online de hoje.
 """
 import copy
 import logging
@@ -121,6 +125,7 @@ class TestFiltroOnlineDepois(unittest.TestCase):
         self.assertTrue(termo.startswith(f"({CM.FONTE} ne 'WF Online' or "))
 
 
+@unittest.mock.patch.object(M, "ONLINE_CORTA_DIA_FECHADO", True)
 class TestCortePorCalendario(unittest.TestCase):
     """O corte em cada caso de calendário, pelo DATA_ONTEM que a própria rodada monta."""
 
@@ -212,6 +217,7 @@ class TestSemDataOntem(unittest.TestCase):
         aviso.assert_not_called()
 
 
+@unittest.mock.patch.object(M, "ONLINE_CORTA_DIA_FECHADO", True)
 class TestSoAConsultaDeVendas(unittest.TestCase):
     """Nenhuma outra consulta muda: o termo só aparece onde o online é lido."""
 
@@ -219,7 +225,8 @@ class TestSoAConsultaDeVendas(unittest.TestCase):
     def setUpClass(cls):
         cls.cons = ConsultaOnline(_dados(_cal(("2026-12-03", 3), ("2026-12-04", 4)), "2026-12-04",
                                          "2026-12-03", "2026-12-02"))
-        cls.f = fontes.carregar(cls.cons, datetime(2026, 12, 4, 10, 0, 0))
+        with unittest.mock.patch.object(M, "ONLINE_CORTA_DIA_FECHADO", True):   # o decorador só vale nos test_*
+            cls.f = fontes.carregar(cls.cons, datetime(2026, 12, 4, 10, 0, 0))
 
     def test_so_as_vendas_tem_o_termo(self):
         """O termo do corte só aparece onde o online é lido: a consulta de vendas do mês e, desde 09/12/2026,
@@ -246,6 +253,7 @@ class TestSoAConsultaDeVendas(unittest.TestCase):
         self.assertTrue(all(M.FILTRO_SEM_NF_CANCELADA in c[2] for c in _vendas(self.cons)))
 
 
+@unittest.mock.patch.object(M, "ONLINE_CORTA_DIA_FECHADO", True)
 class TestOnlineFiltrado(unittest.TestCase):
     """Com o Datasphere aplicando o termo, o online fica só com o pedido de hoje; o mês não muda."""
 
@@ -274,6 +282,7 @@ class TestOnlineFiltrado(unittest.TestCase):
         self.assertEqual(com["DATA"]["G1"], sem["DATA"]["G1"])
 
 
+@unittest.mock.patch.object(M, "ONLINE_CORTA_DIA_FECHADO", True)
 class TestSabadoDeAntecipacao(unittest.TestCase):
     """Sábado 19/12/2026 (antecipação das rotas de segunda): o pedido digitado na sexta e ainda não faturado
     aparece no online, junto com o de sábado; o da quinta (dia útil anterior) continua fora."""
@@ -293,6 +302,37 @@ class TestSabadoDeAntecipacao(unittest.TestCase):
     def test_so_online_igual(self):
         o = self._roda(so_online=True)
         self.assertEqual(o["volume"]["111"]["VOL REFRIGERANTES"], 12.0)
+
+
+class TestPedidosTransferidos(unittest.TestCase):
+    """O padrão desde 29/12/2026: sem corte por data, como o Incentivo Q4. Todo pedido do mês 'Inc. e Exp.' ainda
+    não faturado conta no online, de qualquer dia."""
+
+    def _roda(self, hoje, cal_linhas, classe=ConsultaOnline, so_online=False):
+        cons = classe(_dados(cal_linhas, hoje.date().isoformat(), "2026-12-03", "2026-12-02"))
+        f = fontes.carregar(cons, hoje, so_online=so_online)
+        return cons, f, montar_online(f.online)
+
+    def _confere(self, cons, o):
+        self.assertFalse(M.ONLINE_CORTA_DIA_FECHADO)
+        self.assertEqual(o["volume"]["111"]["VOL REFRIGERANTES"], 12.0)      # 5 de hoje + 7 do dia fechado
+        self.assertEqual(sorted(o["clientes"]["111"]["QUALQUER"]), [1, 2])
+        self.assertFalse([c for c in cons.chamadas if TERMO in (c[2] or "")])
+        self.assertTrue(all(M.FILTRO_PEDIDOS_ONLINE in c[2] for c in _vendas(cons)))
+
+    def test_rodada_completa(self):
+        cons, f, o = self._roda(datetime(2026, 12, 4, 10), _cal(("2026-12-03", 3), ("2026-12-04", 4)))
+        self.assertEqual(f.cal.data_ontem, date(2026, 12, 3))      # o DATA_ONTEM do payload não muda
+        self._confere(cons, o)
+
+    def test_rodada_so_online(self):
+        cons, _, o = self._roda(datetime(2026, 12, 4, 10), [], so_online=True)
+        self._confere(cons, o)
+
+    def test_fechamento(self):
+        cons, f, _ = self._roda(datetime(2026, 12, 1, 10), _cal(("2026-12-01", 1)), classe=ConsultaSemMetaDoMes)
+        self.assertTrue(f.cal.fechamento)
+        self.assertFalse([c for c in cons.chamadas if TERMO in (c[2] or "")])
 
 
 class TestCorteOnlinePuro(unittest.TestCase):

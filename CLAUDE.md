@@ -757,7 +757,7 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
     Del Valle Frut e os 3 do incentivo (`M.AGRUPADORES_CONSULTA_VENDAS`). Compras do mês, cobertura e "qualquer compra hoje"
     (Revertido da VZ) continuam só com os 17 (`M.agrupador_do_painel`).
   - Pedidos de hoje (`FONTE = 'WF Online'`) só contam com `SITUACAO_Pedido = 'Inc. e Exp.'` (fora Cancelado/Reprovado)
-    **e com `DATA_MOVIMENTO` depois do último dia útil fechado** (`fontes.filtro_online_depois`, abaixo).
+    de qualquer dia do mês (o corte por data, `fontes.filtro_online_depois`, está desligado desde 29/12/2026; abaixo).
     Basis e Meta NEG vêm na mesma consulta: o filtro é `(FONTE ne 'WF Online' or SITUACAO_Pedido eq 'Inc. e Exp.')`,
     nunca `SITUACAO_Pedido eq 'Inc. e Exp.'` puro (sumiria a meta por cliente, que tem situação 'Meta NEG').
   - **NF cancelada não é venda** (decisão de 26/10/2026): a consulta de vendas tem `M.FILTRO_SEM_NF_CANCELADA`
@@ -890,7 +890,15 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
   coberturas e do "puxa a média"); nó do indicador e 6º bloco do `VOLUME_CLIENTE` só nas rotas com o dado. Sem
   META_VOLUME nem META_NEG na G2: indicador indisponível (sem card) e aviso no log. Rótulo do extra: `VOLUME_EXTRA[k]
   ['label']` (não está em `M.LABELS`).
-- **O online só com os pedidos depois do último dia útil fechado** (decisão da Karen, 04/12/2026; README, "O online
+- **Online igual ao do Incentivo Q4** (decisão do Fernandes, 29/12/2026; README, "Online igual ao do Incentivo Q4"):
+  (1) nas COBERTURAS a caixa/coluna Online conta só os clientes com pedido hoje FORA do `COBERTOS` da rota no item (itens da
+  planilha: `COBERTOS_CADERNO`): `soNaoCobertos`/`onlineNovos`/`onlineCob` no app.js, conta ÚNICA de `caixaOnline`,
+  `metricas`, `onlPb` e do `somaCob` do resumo.js (nunca mais somar `ONLINE.rotas` direto); fechamento = todos os de hoje;
+  `realOnline`, Diferença, listas e `QUALQUER` iguais. (2) `M.ONLINE_CORTA_DIA_FECHADO = False`: sem corte por data
+  (`fontes.corte_do_online` devolve None), os pedidos transferidos ainda não faturados contam, no volume e na cobertura.
+  O item seguinte é a regra com o corte LIGADO. Antes x depois: o `abre()` serve ao front antigo o online sem os cobertos
+  (`frontend/tests/online_novos_teste.js`).
+- **O online só com os pedidos depois do último dia útil fechado** (DESLIGADO desde 29/12/2026, item anterior; decisão da Karen, 04/12/2026; README, "O online
   só com os pedidos depois do último dia útil fechado"; só `fontes.py`): a consulta de vendas leva um termo a mais no
   `$filter`, `fontes.filtro_online_depois(cons, data_ontem)` = `(FONTE ne 'WF Online' or DATA_MOVIMENTO gt
   <DATA_ONTEM>)`, literal pelo `fontes.literal_data` e a data **só no `$filter`, nunca no groupby**. `data_ontem` =
