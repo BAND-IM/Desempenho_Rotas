@@ -766,17 +766,33 @@ Em janeiro mudam itens dos incentivos, dos indicadores e de performance. A plani
 desenhado** (`cadVigencia(P)`), nunca a do relógio: nos primeiros dias de janeiro o painel ainda é dezembro e segue com os
 itens de dezembro; quando vira janeiro, os pilares novos entram em todas as telas juntos; e o caderno do mês anterior
 continua com os de dezembro. `caderno_planilha.js` e `caderno_planilha_cv.js` são a lista até a primeira vigência: **não
-trocar o conteúdo deles por uma planilha nova**. Para a lista de janeiro:
+trocar o conteúdo deles por uma planilha nova**.
 
-1. gerar `caderno_planilha_202701.js` e `caderno_planilha_cv_202701.js`, com constantes próprias, e pôr os dois no
-   `index.html` antes do `caderno_vigencia.js`;
-2. acrescentar em `CAD_VIGENCIAS`: `{desde: '202701', planilha: ..., cv: ..., itensGc: {}}` (`itensGc` = itens próprios de
-   uma gerência; a tabela da GC.AT no `app.js` vale só para a lista de hoje);
-3. agrupador novo entra também no gerador (`M.ITENS_CADERNO`, sempre no fim da tabela; e `M.GROUPS`, se for item do ICS GC,
-   de Novos Negócios ou do Todos a Bordo do painel), com o nome exato do SAC.
+**Janeiro de 2027** (`caderno_planilha_202701.js`; apresentação "Premia BAND 2027" e respostas do Fernandes, 31/12/2026).
+Vale quando o payload for de Janeiro/27 em diante:
 
-As linhas acrescentadas à mão na planilha de hoje (Eisenbahn 600ml e Sucos da Prêmia Band na mista) precisam estar na
-planilha de origem da lista nova, se continuarem valendo.
+| Programa | Mista | Segmentada |
+|---|---|---|
+| ICS GC | Monster, Cervejas 600ml e Cervejas (cobertura), Sucos (volume), Venda Zero | Monster, Cerveja Premium, Refri Sabores Zero, Powerade e Sucos (volume), Monster (cobertura), Venda Zero |
+| Novos Negócios | Perfetti, Dreher, Campari, Artd KO, Aperol e Fini (cobertura) | Artd KO e Campari (volume), Aperol, Skyy e Artd 3 SKUs (cobertura); na folha e no painel do gerente, Artd KO de cobertura no lugar do Artd 3 SKUs |
+| Prêmia Band | B2B clientes e faturamento | Artd KO (volume) e Monster (cobertura); no gerente, Monster de volume e de cobertura |
+
+O Foco não muda. **Todos a Bordo, Desafio Q4, Plus e Campari Club acabam** (a aba e o bloco do Todos a Bordo somem
+sozinhos). **Performance** fica vazio: Missões Guiadas, Positivação e Imperdoáveis entram depois, quando tiverem fonte.
+Segmento de cada gerência, supervisão e rota: o mesmo da planilha de 2026.
+
+- Itens novos no gerador (fim de `M.ITENS_CADERNO`): CAMPARI de volume (`Campari`), CERVEJA PREMIUM (`Cervejas Premium`) e
+  MONSTER de cobertura (`Monster`). FINI, SKYY e MONSTER também na `COBERTOS_CADERNO`. O gerador já manda os três em
+  dezembro; nenhuma tela de dezembro os mostra.
+- `cadAplicaVigencia(P)` (e `cadAplicaVigenciaOnline`) troca os `GROUPS` do payload de janeiro e transforma MONSTER e FINI
+  em indicadores comuns do painel (meta, real, quem comprou, oportunidades e online), para Executiva, Resumo, Painel de
+  ritmo e Back Office os lerem como os outros. Payload até dezembro não é tocado.
+- Com a lista do mês, a ordem dos cards é a do quadro do segmento, com a Venda Zero no fim.
+- Testes: Parte MB do `front.test.js`.
+
+**Próxima lista:** um arquivo novo no molde do `caderno_planilha_202701.js`, o `<script>` dele no `index.html` antes do
+`caderno_vigencia.js` e a vigência em `CAD_VIGENCIAS`; agrupador novo entra também no gerador (`M.ITENS_CADERNO`, sempre no
+fim da tabela), com o nome exato do SAC.
 
 ### Caderno do vendedor (tela e PDF)
 

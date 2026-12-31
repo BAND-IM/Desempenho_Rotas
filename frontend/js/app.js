@@ -3221,20 +3221,22 @@ function itensGcAba(a, u){
 let _segP = null, _segIt = {};
 // itens de um programa da planilha: [{key, fonte, chave, tipo, item, segs}] (um por par fonte+chave, com os segmentos em
 // que ele aparece); a ordem é a da planilha (a do consultor e depois a de GC/SV, a mesma da Prêmia Band de antes)
-function itensProg(prog){
+function itensProg(prog, segs){        // `segs` = só as linhas desses segmentos, na ordem deles (a lista do mês)
   if(_segP!==P){ _segP = P; _segIt = {}; }
-  if(_segIt[prog]) return _segIt[prog];
+  const ck = segs ? prog + '|' + segs.join() : prog;
+  if(_segIt[ck]) return _segIt[ck];
   const m = new Map();
   const vig = vigGrupos();      // na lista de 2027 o gerente da segmentada tem itens próprios: só na gerência (itensGcAba)
   for(const l of [...((plSegCv() || {}).itens || []), ...((plSeg() || {}).itens || [])]){
     if(vig && l.cargo==='GERENTE COMERCIAL') continue;
+    if(segs && l.segmento!=='TODOS' && !segs.includes(l.segmento)) continue;
     if(l.programa!==prog || !TIPOS_SEG.includes(l.tipo) || !(l.fonte==='ind' || PB_FONTES[l.fonte])) continue;
     const chave = l.fonte==='ind' ? ((EQUIV_PROG[prog] || {})[l.chave] || l.chave) : l.chave;
     const key = l.fonte==='ind' ? chave : `PB ${l.fonte} ${chave}`;
     if(!m.has(key)) m.set(key, {key, fonte:l.fonte, chave, tipo:l.tipo, item:l.item, segs:new Set()});
     m.get(key).segs.add(l.segmento);
   }
-  return (_segIt[prog] = [...m.values()]);
+  return (_segIt[ck] = [...m.values()]);
 }
 function rotItemSeg(d){
   if(d.fonte==='ind') return rotuloInd(d.chave);
@@ -3322,6 +3324,8 @@ function itensAbaCalc(a, u){
   const daGc = itensGcAba(a, u);
   let lista = [...(daGc || todos.filter(d=>segs.some(s=>temSegItem(d, s)))), ...fora].map((d, i)=>({d, i}))
     .sort((x, y)=>pos(x.d) - pos(y.d) || x.i - y.i).map(x=>x.d);
+  // lista do mês (2027): a ordem é a do quadro do segmento, com a Venda Zero no fim
+  if(vigGrupos()) lista = [...(daGc || itensProg(prog, segs)), ...fora];
   // item que o escopo não tem (nenhuma rota com ele disponível) não aparece; os da aba de antes (GROUPS) ficam como
   // na main ("Exclusivo portfólio Full" / "Sem meta" do Todos a Bordo, Venda Zero e Imperdoáveis pela regra de sempre)
   if(u.atual){ const R = rotasAtuais(); lista = lista.filter(d=>G.includes(d.key) || temRotaItem(d, R, a)); }

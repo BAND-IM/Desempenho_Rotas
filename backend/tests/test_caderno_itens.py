@@ -719,6 +719,20 @@ class TestAcrescentar(unittest.TestCase):
         self.assertIsNone(pre["ROTAS"][VIRTUAL]["v"][7])           # null segue a disponibilidade na CADERNO_ITENS
         self.assertEqual(pre["ROTAS"][OUTRA]["v"][6], 0.0)         # tem o item e não vendeu no dia = 0, não null
 
+    def test_mesmo_nome_nas_duas_medidas_nao_se_mistura(self):
+        """MONSTER é item de volume e de cobertura (01/2027): só com a cobertura na rota, o volume segue null."""
+        chave, _ = _chave()
+        r = chave["ROTAS"][NORMAL]
+        iv, ic = CI.VOL.index("MONSTER"), CI.COB.index("MONSTER")
+        for v, c in ((None, [3, 1]), ([1, 1, 0, 0, 1], None)):
+            r["v"][iv], r["c"][ic] = v, c
+            pre, cheio = self._chaves()
+            CI.acrescentar(pre, cheio, self.d, ROTAS, EVENTUAIS, CI.disponiveis(chave), lambda r, p, s: p)
+            for d in (pre, cheio):
+                x = d["ROTAS"][NORMAL]
+                self.assertEqual(x["v"][6 + iv] is None, v is None)
+                self.assertEqual(x["c"][16 + CI.COB_AG.index("MONSTER")] is None, c is None)
+
 
 # ---------------------------------------------------------------- payload completo e validação
 # No payload completo o item tem de ser recorte do macro (é o que a validação confere), mas aqui o painel vem do

@@ -633,13 +633,14 @@ def _vals(d: Dados, cal: Calendario, r: str, gc_ev: str | None, dias_restantes: 
     return v, c, f
 
 
-def disponiveis(chave: dict | None) -> dict[str, set[str]]:
-    """{rota: itens com valor na chave} — é o que decide o `null` do FIM da PRE_VENDA e da MES_ANT_CHEIO
+def disponiveis(chave: dict | None) -> dict[str, set[tuple[str, str]]]:
+    """{rota: {(medida, item)} com valor na chave}, medida "v" ou "c" (o MONSTER existe nas duas com o
+    mesmo nome) — é o que decide o `null` do FIM da PRE_VENDA e da MES_ANT_CHEIO
     (a mesma ideia do `unavailable` do payload: o item existe naquela rota)."""
-    out: dict[str, set[str]] = {}
+    out: dict[str, set[tuple[str, str]]] = {}
     for r, vals in ((chave or {}).get("ROTAS") or {}).items():
-        ks = {k for k, x in zip(VOL, vals.get("v") or []) if x is not None}
-        ks |= {k for k, x in zip(COB, vals.get("c") or []) if x is not None}   # COB, não COB_AG: o B2B está no meio
+        ks = {("v", k) for k, x in zip(VOL, vals.get("v") or []) if x is not None}
+        ks |= {("c", k) for k, x in zip(COB, vals.get("c") or []) if x is not None}   # COB, não COB_AG: o B2B está no meio
         out[r] = ks
     return out
 
@@ -720,7 +721,7 @@ def cobertos_caderno(d: Dados, rotas: list[str], eventuais: dict[str, str],
 
 # ------------------------------------------------------------------ o fim da PRE_VENDA e da MES_ANT_CHEIO
 def acrescentar(pre: dict | None, cheio: dict | None, d: Dados, rotas: list[str], eventuais: dict[str, str],
-                disp: dict[str, set[str]], filtra_cob: Callable[[str, dict, dict], dict]) -> list[str]:
+                disp: dict[str, set[tuple[str, str]]], filtra_cob: Callable[[str, dict, dict], dict]) -> list[str]:
     """Acrescenta os itens com agrupador no FIM de IND_VOL/IND_COB das duas chaves do caderno.py e, em cada
     rota, os valores no fim de `v`/`c`. As POSIÇÕES ANTIGAS NÃO MUDAM e o B2B não entra (decisão da Karen de
     27/11/2026: as duas chaves são indexadas por agrupador). Devolve os avisos.
@@ -748,8 +749,8 @@ def acrescentar(pre: dict | None, cheio: dict | None, d: Dados, rotas: list[str]
             vol = bloco.vol_ev.get(gc_ev, {}) if gc_ev else bloco.vol.get(r, {})
             cru = bloco.cob_ev.get(gc_ev, {}) if gc_ev else bloco.cob.get(r, {})
             cob = filtra_cob(r, cru, bloco.segmentos)
-            vals["v"] = list(vals["v"]) + [None if k not in ks else modelo._r1(vol.get(k, 0.0)) for k in VOL]
-            vals["c"] = list(vals["c"]) + [None if k not in ks or k in sem else len(cob.get(k, ()))
+            vals["v"] = list(vals["v"]) + [None if ("v", k) not in ks else modelo._r1(vol.get(k, 0.0)) for k in VOL]
+            vals["c"] = list(vals["c"]) + [None if ("c", k) not in ks or k in sem else len(cob.get(k, ()))
                                            for k in COB_AG]
     return avisos
 

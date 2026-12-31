@@ -1590,6 +1590,14 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
   MES_LABEL do payload DESENHADO. `cadSegmento`, `cadCartoesPlanilha`, `cadCvSegmento`, `cadCvItens` e `cadCvTemPagina`
   recebem o P no fim. Lista nova = arquivos novos + uma linha na tabela; as planilhas atuais não mudam. `ITENS_GC_ABA` vale
   só sem vigência (a nova traz `itensGc`). Testes: Parte MA e `test_caderno_anterior.py`.
+  **Lista de Janeiro/27** (31/12/2026; README, "A lista de itens de cada mês"): `caderno_planilha_202701.js` (planilha, cv e
+  `CAD_VIGENCIA_202701` {desde, grupos, promove, itensGc}; escrita da apresentação "Premia BAND 2027": NUNCA pôr aqui os
+  valores em R$ dela). `cadAplicaVigencia(P)` (main.js, `aplicaPayload`; e no arquivo do mês anterior) troca `GROUPS`/
+  `COV_GRUPO`/`LABELS` e promove MONSTER e FINI da `CADERNO_ITENS` a indicadores; `cadAplicaVigenciaOnline` faz o mesmo no
+  online. Sem INCENTIVO nos GROUPS = sem Todos a Bordo. Linhas do cargo GERENTE COMERCIAL só valem na folha/painel da GC
+  (`itensGc`). Gerador: fim de `ITENS_CADERNO` = CAMPARI vol, CERVEJA PREMIUM vol e MONSTER cob; MONSTER existe em volume E
+  cobertura com o mesmo nome (`caderno_itens.disponiveis` separa por medida). Payload +185 KB (7,72 MB; atenção em 8).
+  Falta: Missões Guiadas, Positivação e Imperdoáveis. Testes: Parte MB.
 - **Caderno por dia de visita (18/12/2026; README, "Caderno por dia de visita")**: `#cadDia` na barra do Caderno (só com o
   nível Vendedor disponível), `ST.dia` = 'Hoje' a CADA `entra()`. Dados em `data/gc/dias_<GC>.json` (16; fora do payload, que
   está em ~7,4 MB; a pasta `gc/` já entra inteira no `git add` do workflow), de `gerador/caderno_dias.py`, chamado pelo

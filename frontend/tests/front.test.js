@@ -208,6 +208,17 @@ before(async () => {
     fs.writeFileSync(path.join(dir, 'online.json'), JSON.stringify(oo));
     DADOS.vci = dir;
   }
+  // Parte MB (itens de Janeiro/27): o 'seg' com o MES_LABEL de janeiro e os itens novos com dado (montaJaneiro)
+  {
+    const dir = path.join(tmp, 'jan');
+    fs.mkdirSync(dir);
+    const pj = JSON.parse(fs.readFileSync(path.join(DADOS.seg, 'payload.json'), 'utf-8'));
+    const oj = JSON.parse(fs.readFileSync(path.join(DADOS.seg, 'online.json'), 'utf-8'));
+    montaJaneiro(pj, oj);
+    fs.writeFileSync(path.join(dir, 'payload.json'), JSON.stringify(pj));
+    fs.writeFileSync(path.join(dir, 'online.json'), JSON.stringify(oj));
+    DADOS.jan = dir;
+  }
   // cobertura dos clientes de rotas eventuais (EV*): o 'inc' com a SL-EV coberta em CCTM 2L Pet (ICS GC), Campari (Novos
   // Negócios) e Heineken (Todos a Bordo; a SL é Full) e uma AP-EV só com Heineken (a AP não tem meta do item), como o
   // gerador monta (meta 0, só o Real)
@@ -15572,7 +15583,7 @@ describe('Parte MA — Caderno: fechamento do mês anterior e a lista de itens p
   });
 
   test('(5) lista nova a partir de outubro: o mês atual com os itens novos, o anterior com os de antes', async () => {
-    const nova = t => String(t).replace('Object.freeze([])', `Object.freeze([{desde: '202610', itensGc: {}, cv: CAD_PLANILHA_CV,
+    const nova = t => String(t).replace(/Object\.freeze\(typeof CAD_VIGENCIA_202701.*?\[\]\)/, `Object.freeze([{desde: '202610', itensGc: {}, cv: CAD_PLANILHA_CV,
       planilha: {ordemProgramas: ['ICS GC'], escopos: {G2: 'MISTA'}, itens: [
         {item: 'NOVO', tipo: 'COBERTURA', fonte: 'ind', chave: 'ARTD KO', programa: 'ICS GC', cargo: 'TODOS', segmento: 'TODOS'}]}}])`);
     const base = await abreMa('ant');
@@ -20547,5 +20558,106 @@ describe('Parte BND — botão BAND do Back Office', {skip: pular}, () => {
       assert.ok(w <= 0, `${t}: ${w}`);
     }
     assert.deepEqual(erros, []); await ctx.close();
+  });
+});
+
+/* =====================================================================
+   Parte MB — Itens de Janeiro/27 (apresentação "Premia BAND 2027", 31/12/2026; caderno_planilha_202701.js e
+   caderno_vigencia.js): com o payload de janeiro, os cards, o Caderno e as telas de resumo mostram a lista nova; com o de
+   dezembro ou de antes, nada muda (as outras Partes rodam assim).
+   ===================================================================== */
+function montaJaneiro(p, o){
+  p.MES_LABEL = 'Janeiro/27';
+  const C = p.CADERNO_ITENS, ic = k => C.IND_COB.indexOf(k), CC = p.COBERTOS_CADERNO = p.COBERTOS_CADERNO || {};
+  Object.values(p.DATA).forEach(svs => Object.values(svs).forEach(rs => Object.keys(rs).forEach((r, j) => {
+    const x = C.ROTAS[r] = C.ROTAS[r] || {v: C.IND_VOL.map(() => null), c: C.IND_COB.map(() => null), f: C.IND_FAT.map(() => null)};
+    C.IND_VOL.forEach((k, i) => { if(!x.v[i]) x.v[i] = [50 + i, 20 + j, 10, 2, 40]; });
+    const pvs = (p.CLIENT_ROSTER[r] || []).map(c => c[0]);
+    for(const [k, n] of [['MONSTER', 2], ['FINI', 1], ['SKYY', 1]]){
+      const ja = pvs.slice(0, n); x.c[ic(k)] = [4, ja.length]; if(ja.length) (CC[r] = CC[r] || {})[k] = ja; }
+    x.c[ic('ARTD 3 SKUS')] = [3, 1]; x.c[ic('B2B')] = [5, 1]; x.f[0] = [1000, 400];
+  })));
+  C.ROTAS.G112.c[ic('MONSTER')] = null;                 // rota sem o item: indisponível, nunca 0
+  o.itensCaderno = o.itensCaderno || {IND_VOL: C.IND_VOL, IND_COB: C.IND_COB, IND_FAT: C.IND_FAT, volume: {}, clientes: {}, faturamento: {}};
+  const pv = p.CLIENT_ROSTER.G111.map(c => c[0]);
+  o.itensCaderno.clientes.G111 = {...o.itensCaderno.clientes.G111, MONSTER: [pv[0], pv[pv.length - 1]]};   // um já coberto e um novo
+}
+describe('Parte MB — itens de Janeiro/27', {skip: pular}, () => {
+  const vm = require('node:vm');
+  comTrocaPadrao({'/js/caderno_planilha_cv.js': cvSeg});
+  const P_ = nome => JSON.parse(fs.readFileSync(path.join(DADOS[nome], 'payload.json'), 'utf-8'));
+  const cards = (page, abaK) => page.evaluate(a => { document.querySelector(`.tab[data-g="${a}"]`).click();
+    return itensAba().map(d => `${d.key}`); }, abaK);
+  const rotas = (p, g) => Object.values(p.DATA[g]).flatMap(s => Object.keys(s));
+  const ICS_M = ['MONSTER', 'CERVEJAS 600ML RETORNAVEL', 'CERVEJAS', 'PB itv SUCOS', 'VENDAZERO'];
+  const ICS_S = ['PB itv MONSTER', 'PB itv CERVEJA PREMIUM', 'PB itv REFRI SABORES ZERO', 'PB itv POWERADE', 'PB itv SUCOS', 'MONSTER', 'VENDAZERO'];
+  const NN_M = ['PERFETTI TT', 'DREHER', 'CAMPARI', 'ARTD KO', 'APEROL', 'FINI'], PB_M = ['PB itc B2B', 'PB itf B2B'];
+  const NN_S = ['PB itv ARTD KO', 'PB itv CAMPARI', 'APEROL', 'PB itc SKYY'];
+
+  test('(1) as abas de cada perfil = o quadro da apresentação; Todos a Bordo não existe', async () => {
+    const {page, ctx, erros} = await abre('jan', {entrar: 'dir'});
+    const casos = [['dir', ICS_M, NN_M, PB_M], [{perfil: 'gc', gc: 'G1'}, ICS_M, NN_M, PB_M],
+      [{perfil: 'gc', gc: 'AT'}, ICS_S, [...NN_S, 'ARTD KO'], ['PB itv MONSTER', 'MONSTER']],
+      [{perfil: 'sv', gc: 'AT', sv: 'SV.AT.1'}, ICS_S, [...NN_S, 'PB itc ARTD 3 SKUS'], ['PB itv ARTD KO', 'MONSTER']],
+      [{perfil: 'rota', gc: 'G1', rota: 'G111'}, ICS_M, NN_M, PB_M],
+      [{perfil: 'rota', gc: 'AT', rota: '411'}, ICS_S, [...NN_S, 'PB itc ARTD 3 SKUS'], ['PB itv ARTD KO', 'MONSTER']]];
+    for(const [i, [e, ics, nn, pb]] of casos.entries()){
+      if(i) await vaiPara(page, e);
+      assert.equal(await page.evaluate(() => document.querySelector('.tab[data-g="INCENTIVO"]').hidden), true);
+      assert.deepEqual([await cards(page, 'ICS_GC'), await cards(page, 'NOVOS_NEG'), await cards(page, 'PREMIA')], [ics, nn, pb], JSON.stringify(e));
+    }
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(2) Monster: Meta, Real, online só de quem não comprou, e rota sem o item indisponível', async () => {
+    const p = P_('jan'), i = p.CADERNO_ITENS.IND_COB.indexOf('MONSTER');
+    const {page, ctx, erros} = await abre('jan', {entrar: {perfil: 'gc', gc: 'G1'}});
+    const r = await page.evaluate(() => { const rs = rotasAtuais(), b = agrega(rs).ind.MONSTER;
+      return {meta: b.meta, real: b.real, onl: onlineCob('MONSTER', rs), sem: DATA.G1['SV.G1.1'].G112.indicators.MONSTER.unavailable,
+        opo: OPORTUNIDADES_DIA.G111.MONSTER, agenda: (CLIENTES_HOJE.G111 || []).filter(c => !COBERTOS.G111.MONSTER.includes(c[0])).length}; });
+    const vals = rotas(p, 'G1').map(x => p.CADERNO_ITENS.ROTAS[x].c[i]).filter(Boolean);
+    assert.equal(r.meta, vals.reduce((s, x) => s + x[0], 0)); assert.equal(r.real, vals.reduce((s, x) => s + x[1], 0));
+    assert.equal(r.onl, 1); assert.equal(r.sem, true); assert.equal(r.opo, r.agenda);
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(3) Executiva, Resumo e Painel de ritmo com as coberturas de janeiro', async () => {
+    const {page, ctx, erros} = await abre('jan', {entrar: {perfil: 'gc', gc: 'G1'}, aba: null});
+    const ex = await page.evaluate(() => [...document.querySelectorAll('#exCob tbody')].map(t => [t.dataset.g, [...t.querySelectorAll('tr')].map(x => x.dataset.k).sort()]));
+    assert.deepEqual(ex, [['ICS_GC', ICS_M.filter(k => !/^PB|VENDA/.test(k)).sort()], ['NOVOS_NEG', NN_M.slice().sort()]]);
+    const ks = await page.evaluate(() => montaRitmo(P, {tipo: 'gc', gcs: ['G1'], blocos: ['ics', 'nn', 'tab']}).paginas[0].blocos.map(b => [b.k, b.linhas.map(l => l.key), b.linhas.every(l => l.nome && !/undefined/.test(l.nome))]));
+    assert.deepEqual(ks[0][1].filter(k => !ICS_M.includes(k)), []); assert.ok(ks[0][1].includes('MONSTER'));
+    assert.deepEqual(ks.map(x => [x[0], x[2]]), [['ics', true], ['nn', true]]);
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(4) Caderno: os cartões e os selos são os de janeiro', () => {
+    const c = vm.createContext({console, CONFIG: {}});
+    for(const a of ['config', 'nucleo', 'caderno_planilha', 'caderno_planilha_cv', 'caderno_planilha_202701', 'caderno_vigencia', 'caderno_vendedor', 'caderno'])
+      vm.runInContext(fs.readFileSync(path.join(DIR_JS, a + '.js'), 'utf-8'), a === 'config' ? vm.createContext({}) : c);
+    c.p = P_('jan');
+    const ks = (gc, sv) => { c.a = [gc, sv]; return JSON.parse(vm.runInContext(
+      'JSON.stringify((x => [...x.vol, ...x.cob].map(d => d.fonte + " " + d.chave + " " + d.progs.join("+")))(cadCartoesPlanilha(a[0], a[1], [], p)))', c)); };
+    assert.deepEqual(ks('AT', '').filter(x => !/FOCO/.test(x)), ['itv MONSTER ICS GC+PREMIA BAND', 'itv CERVEJA PREMIUM ICS GC', 'itv REFRI SABORES ZERO ICS GC',
+      'itv POWERADE ICS GC', 'itv SUCOS ICS GC', 'itv ARTD KO NOVOS NEGÓCIOS', 'itv CAMPARI NOVOS NEGÓCIOS', 'ind MONSTER ICS GC+PREMIA BAND',
+      'ind APEROL NOVOS NEGÓCIOS', 'itc SKYY NOVOS NEGÓCIOS', 'ind ARTD KO NOVOS NEGÓCIOS']);
+    assert.ok(ks('AT', 'SV.AT.1').includes('itc ARTD 3 SKUS NOVOS NEGÓCIOS'));
+    assert.ok(![...ks('G1', ''), ...ks('AT', '')].some(x => /BORDO|DESAFIO|PLUS|CAMPARI CLUB|PERFORMANCE/.test(x)));
+    // dezembro segue com a lista de 2026
+    c.p.MES_LABEL = 'Dezembro/26';
+    assert.ok(ks('G1', '').some(x => /TODOS A BORDO/.test(x)));
+  });
+
+  test('(5) payload de dezembro: a função da vigência não toca em nada', () => {
+    const c = vm.createContext({console});
+    for(const a of ['caderno_planilha', 'caderno_planilha_cv', 'caderno_planilha_202701', 'caderno_vigencia'])
+      vm.runInContext(fs.readFileSync(path.join(DIR_JS, a + '.js'), 'utf-8'), c);
+    c.p = {...P_('seg'), MES_LABEL: 'Dezembro/26'};
+    const antes = JSON.stringify(c.p);
+    vm.runInContext('cadAplicaVigencia(p)', c);
+    assert.equal(JSON.stringify(c.p), antes);
   });
 });
