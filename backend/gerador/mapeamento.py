@@ -397,6 +397,10 @@ ITENS_CADERNO: list[tuple[str, str, str | None, str | None]] = [
     ("DEL VALLE FRUT",     "vol", "Del Valle Frut",           "VOL STILL"),      # em TODAS as gerências (E15c)
     ("ARTD 3 SKUS",        "cob", "Artd 5 Skus",              None),   # a planilha diz 3 SKUs; o agrupador é este
     ("SKYY",               "cob", "Skyy",                     None),   # pilar do Campari Club
+    # --- lista de Janeiro/27 (apresentação "Premia BAND 2027", Fernandes, 31/12/2026), no FIM ------------------
+    ("CAMPARI",            "vol", "Campari",                  "VOL DEST+ART+CND"),
+    ("CERVEJA PREMIUM",    "vol", "Cervejas Premium",         "VOL CERVEJAS"),
+    ("MONSTER",            "cob", "Monster",                  None),   # vira indicador no front (caderno_vigencia.js)
 ]
 # B2B não é agrupador: sai de ColMeta.ORIGEM_PEDIDO eq 'B2B' (cobertura = clientes distintos que compraram pelo B2B no
 # mês; faturamento = FX_VL_FATURAMENTO_REALIZADO), com meta por ROTA em META_B2B e META_B2B_FAT. Fica só na
@@ -466,6 +470,7 @@ LABELS_CADERNO_ITENS = {
     "KAPO": "Kapo", "ARTD KO": "Artd Ko", "MONSTER": "Monster", "SOL": "Sol", "EISENBAHN": "Eisenbahn",
     "EISENBAHN ESTILOS": "Eisenbahn Estilos", "DEL VALLE FRUT": "Del Valle Frut",
     "ARTD 3 SKUS": "Artd 3 SKUs", "SKYY": "Skyy",
+    "CAMPARI": "Campari", "CERVEJA PREMIUM": "Cerveja Premium",
 }
 # Nomes da planilha que apontam para um item/agrupador que JÁ existe (só para a E15 relatar; nunca viram entrada)
 EQUIVALENCIAS_CADERNO_ITENS = {
@@ -499,9 +504,10 @@ ITENS_ONLINE_LIMITE_S = 45
 # Itens de cobertura da CADERNO_ITENS cuja compra do MÊS por cliente vai no payload (COBERTOS_CADERNO), para a
 # lista "quem falta", as oportunidades do dia e a união Real ∪ online do "BATEU!" funcionarem como nas outras abas.
 # Pedido da Karen (09/12/2026): só as duas coberturas da Prêmia Band que não são do painel. Os outros itens
-# (FINI, ARTD 3 SKUS, SKYY) já vêm na mesma consulta do caderno_itens.py: acrescentar um é uma linha aqui, com o
+# (FINI, SKYY e MONSTER entraram com a lista de Janeiro/27; o ARTD 3 SKUS tem conta própria e fica fora) já vêm na mesma consulta do caderno_itens.py: acrescentar um é uma linha aqui, com o
 # peso de mais um conjunto de PVs por rota.
-ITENS_CADERNO_COBERTOS = [k for k in INDICADORES_CADERNO_ITENS_COB if k in ("SPRITE INDIVIDUAL", ITEM_CADERNO_B2B)]
+ITENS_CADERNO_COBERTOS = [k for k in INDICADORES_CADERNO_ITENS_COB 
+                          if k in ("SPRITE INDIVIDUAL", ITEM_CADERNO_B2B, "FINI", "SKYY", "MONSTER")]
 CHAVE_COBERTOS_CADERNO = "COBERTOS_CADERNO"
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -576,6 +582,8 @@ CADERNO_CLIENTES_LIMITE_S = 90
 # DEPOIS de o payload estar gravado
 COL_DIA_VISITA_VENDA = "DIA_VIS_Clien"
 CADERNO_DIAS_LIMITE_S = 90
+# fechamento do mês anterior no Caderno (caderno_anterior.py, arquivos gc/ant_<GC>.json): também depois de tudo gravado
+CADERNO_ANTERIOR_LIMITE_S = 90
 
 # Rotas Neutraliza e virtuais: listas POR ROTA (valem em qualquer gerência, inclusive na AT, e independem da
 # supervisão). ÚNICA fonte: vão para o payload (NEUTRALIZA_ROTAS, VIRTUAIS_ROTAS) e o front lê de lá.

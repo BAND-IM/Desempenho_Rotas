@@ -268,7 +268,7 @@ class TestMapeamento(unittest.TestCase):
         self.assertEqual(CI.VOL[:3], [SAB, RZERO, APER])
         self.assertEqual(CI.COB[:3], [SPI, FINI, B2B])
         self.assertEqual(CI.COB.index(B2B), 2)
-        self.assertEqual(CI.COB[3:], ["ARTD 3 SKUS", "SKYY"])          # os de 30/11 vêm ATRÁS do B2B
+        self.assertEqual(CI.COB[3:], ["ARTD 3 SKUS", "SKYY", "MONSTER"])          # os de 30/11 vêm ATRÁS do B2B
         self.assertEqual(CI.COB_AG, [k for k in CI.COB if k != B2B])   # a ordem de COB, sem o B2B
         # nome repetido DENTRO de uma tabela de índice quebraria a busca por nome: nunca
         for tabela in (CI.VOL, CI.COB, CI.FAT, M.INDICADORES_CADERNO_VOL, M.INDICADORES_CADERNO_COB):
@@ -306,7 +306,8 @@ class TestMapeamento(unittest.TestCase):
         # os 15 itens de 30/11/2026, na ordem decidida pela Karen
         self.assertEqual(CI.VOL[3:], ["REFRI SS", "REFRI SABORES ZERO", "REFRI RETORNAVEIS", "SPRITE", "SUCOS",
                                       "POWERADE", "KAPO", "ARTD KO", "MONSTER", "SOL", "EISENBAHN",
-                                      "EISENBAHN ESTILOS", "DEL VALLE FRUT"])
+                                      "EISENBAHN ESTILOS", "DEL VALLE FRUT",
+                                      "CAMPARI", "CERVEJA PREMIUM"])
         # REFRI SABORES = SABORES TT: é o MESMO item, não uma entrada nova (decisão da Karen, 30/11/2026)
         self.assertEqual(M.EQUIVALENCIAS_CADERNO_ITENS["REFRI SABORES"], SAB)
         self.assertNotIn("REFRI SABORES", CI.VOL)
@@ -718,6 +719,20 @@ class TestAcrescentar(unittest.TestCase):
         self.assertIsNone(pre["ROTAS"][VIRTUAL]["v"][7])           # null segue a disponibilidade na CADERNO_ITENS
         self.assertEqual(pre["ROTAS"][OUTRA]["v"][6], 0.0)         # tem o item e não vendeu no dia = 0, não null
 
+    def test_mesmo_nome_nas_duas_medidas_nao_se_mistura(self):
+        """MONSTER é item de volume e de cobertura (01/2027): só com a cobertura na rota, o volume segue null."""
+        chave, _ = _chave()
+        r = chave["ROTAS"][NORMAL]
+        iv, ic = CI.VOL.index("MONSTER"), CI.COB.index("MONSTER")
+        for v, c in ((None, [3, 1]), ([1, 1, 0, 0, 1], None)):
+            r["v"][iv], r["c"][ic] = v, c
+            pre, cheio = self._chaves()
+            CI.acrescentar(pre, cheio, self.d, ROTAS, EVENTUAIS, CI.disponiveis(chave), lambda r, p, s: p)
+            for d in (pre, cheio):
+                x = d["ROTAS"][NORMAL]
+                self.assertEqual(x["v"][6 + iv] is None, v is None)
+                self.assertEqual(x["c"][16 + CI.COB_AG.index("MONSTER")] is None, c is None)
+
 
 # ---------------------------------------------------------------- payload completo e validação
 # No payload completo o item tem de ser recorte do macro (é o que a validação confere), mas aqui o painel vem do
@@ -1018,10 +1033,11 @@ class TestSecaoE15(unittest.TestCase):
         fonte = {"Sabores Tt", "Refri Zero", "Aperitivo", "Refrigerantes Individual", "Refri Sabores Zero",
                  "Refrigerantes Retornavel", "Sprite", "Sucos", "Powerade", "Kapo", "Artd Ko", "Monster",
                  "Sol Premiun", "Eisenbahn", "Eisenbahn Est", "Del Valle Frut", "Sprite Individual", "Fini",
-                 "Artd 5 Skus", "Skyy"}
+                 "Artd 5 Skus", "Skyy",
+                 "Campari", "Cervejas Premium"}        # Janeiro/27 (vistos na fonte em 31/12/2026)
         self.assertEqual(set(M.AGRUPADORES_CADERNO_ITENS.values()), fonte)
         for k, ag in M.AGRUPADORES_CADERNO_ITENS.items():
-            self.assertEqual(M.item_caderno_volume(ag) or M.item_caderno_cobertura(ag), k, ag)
+            self.assertIn(k, (M.item_caderno_volume(ag), M.item_caderno_cobertura(ag)), ag)
 
 
 if __name__ == "__main__":

@@ -208,6 +208,17 @@ before(async () => {
     fs.writeFileSync(path.join(dir, 'online.json'), JSON.stringify(oo));
     DADOS.vci = dir;
   }
+  // Parte MB (itens de Janeiro/27): o 'seg' com o MES_LABEL de janeiro e os itens novos com dado (montaJaneiro)
+  {
+    const dir = path.join(tmp, 'jan');
+    fs.mkdirSync(dir);
+    const pj = JSON.parse(fs.readFileSync(path.join(DADOS.seg, 'payload.json'), 'utf-8'));
+    const oj = JSON.parse(fs.readFileSync(path.join(DADOS.seg, 'online.json'), 'utf-8'));
+    montaJaneiro(pj, oj);
+    fs.writeFileSync(path.join(dir, 'payload.json'), JSON.stringify(pj));
+    fs.writeFileSync(path.join(dir, 'online.json'), JSON.stringify(oj));
+    DADOS.jan = dir;
+  }
   // cobertura dos clientes de rotas eventuais (EV*): o 'inc' com a SL-EV coberta em CCTM 2L Pet (ICS GC), Campari (Novos
   // Negócios) e Heineken (Todos a Bordo; a SL é Full) e uma AP-EV só com Heineken (a AP não tem meta do item), como o
   // gerador monta (meta 0, só o Real)
@@ -366,6 +377,23 @@ before(async () => {
       fs.writeFileSync(path.join(dir, 'gc', `dias_${gc}.json`),
         JSON.stringify(nome === 'dvvelho' ? {...d, DATA_ONTEM: '2020-01-01'} : d));
     DADOS[nome] = dir;
+  }
+  // fechamento do mês anterior no Caderno (Parte MA): o 'cadvend' (outubro) com os gc/ant_<GC>.json de setembro, montados
+  // pelo próprio back-end (foto_mes_anterior.py) de um payload de setembro com o Real 7 a mais em cada macro
+  {
+    const dir = path.join(tmp, 'ant'), set = path.join(tmp, 'ant_set.json');
+    fs.mkdirSync(path.join(dir, 'gc'), {recursive: true});
+    const pa = JSON.parse(fs.readFileSync(path.join(DADOS.cadvend, 'payload.json'), 'utf-8'));
+    fs.writeFileSync(path.join(dir, 'payload.json'), JSON.stringify(pa));
+    fs.copyFileSync(path.join(DADOS.normal, 'online.json'), path.join(dir, 'online.json'));
+    pa.MES_LABEL = 'Setembro/26'; pa.DATA_ONTEM = '2026-09-30';
+    for(const g in pa.DATA) for(const s in pa.DATA[g]) for(const r in pa.DATA[g][s]) for(const k of pa.GROUPS.VOLUME){
+      const b = pa.DATA[g][s][r].indicators[k]; if(b && !b.unavailable) b.real += 7; }
+    fs.writeFileSync(set, JSON.stringify(pa));
+    execFileSync('python3', [path.join(RAIZ, 'backend', 'scripts', 'foto_mes_anterior.py'), set, '--saida', dir],
+      {stdio: ['ignore', 'ignore', 'inherit']});
+    fs.writeFileSync(path.join(dir, 'gc', 'ant_G1.json'), JSON.stringify({ANOMES: '202608', DATA: {G1: {}}}));  // de outro mês
+    DADOS.ant = dir;
   }
   // aba Executiva (Parte W): o cenário do Todos a Bordo com clientes sem compra no mês (o sintético compra tudo)
   const exec = path.join(tmp, 'exec');
@@ -15444,6 +15472,147 @@ describe('Parte BA — Caderno: impressão por gerência, seletor de páginas e 
 });
 
 /* =====================================================================
+   Parte MA — Fechamento do mês anterior no Caderno (31/12/2026; README, "Fechamento do mês anterior no Caderno"): o botão
+   troca a folha pela do mês que passou (itens, metas e estrutura daquele mês, do gc/ant_<GC>.json), e a lista de itens de
+   cada mês sai da vigência dele (caderno_vigencia.js).
+   ===================================================================== */
+describe('Parte MA — Caderno: fechamento do mês anterior e a lista de itens por mês', {skip: pular}, () => {
+  const abreMa = async (nome, troca = {}, gc = 'G2') => {
+    const r = await abre(nome, {entrar: 'bo', troca: {'/js/caderno_planilha_cv.js': CV_INV.planilhaCvTeste, ...troca}});
+    await r.page.click('#boAba-caderno');
+    await r.page.waitForFunction(() => !document.getElementById('cad').hidden && document.getElementById('cadAviso').textContent);
+    await r.page.selectOption('#bosGcMenu', 'gc:' + gc);
+    await r.page.waitForFunction(g => document.getElementById('cadGc').value === g, gc);
+    return r;
+  };
+  const folhas = page => page.evaluate(() => document.getElementById('cadFolhas').innerHTML);
+  const clica = async page => { await page.click('#cadAnt');
+    await page.waitForFunction(() => !/Carregando/.test(document.getElementById('cadAviso').textContent)); };
+  const cartoes = page => page.evaluate(() => [...document.querySelectorAll('#cadFolhas .cadCart')].map(c => c.dataset.k));
+
+  test('(1) ligar mostra setembro com o Real do arquivo; desligar devolve a folha de antes, byte a byte', async () => {
+    const {page, ctx, erros} = await abreMa('ant');
+    assert.equal(await page.textContent('#cadAnt'), 'Fechamento de Setembro/26');
+    assert.equal(await page.getAttribute('#cadAnt', 'aria-pressed'), 'false');
+    const hoje = await folhas(page), antesP = await page.evaluate(() => JSON.stringify(P));
+    await clica(page);
+    const r = await page.evaluate(() => {
+      const c = document.querySelector('#cadFolhas .cadCart[data-k="VOL REFRIGERANTES"]'), tot = c.querySelector('tr.tot');
+      return {real: tot.querySelector('td.real').textContent, meta: tot.querySelector('td.meta').textContent, tend: tot.querySelector('td.tend').textContent,
+        apoio: document.querySelector('#cadFolhas .cadApoio').textContent, tit: document.querySelector('#cadFolhas .cadTit').textContent,
+        aviso: document.getElementById('cadAviso').textContent, press: document.getElementById('cadAnt').getAttribute('aria-pressed'),
+        dia: document.getElementById('cadDia').disabled, rotas: document.getElementById('cadImpRotas').disabled,
+        gcsv: document.getElementById('cadImpGcSv').disabled, cv: document.querySelector('#cadNivel option[value="cv"]').disabled};
+    });
+    const A = JSON.parse(fs.readFileSync(path.join(DADOS.ant, 'gc', 'ant_G2.json'), 'utf-8'));
+    let real = 0, meta = 0;
+    for(const s in A.DATA.G2) for(const x in A.DATA.G2[s]){ const b = A.DATA.G2[s][x].indicators['VOL REFRIGERANTES'];
+      if(!b.unavailable){ real += b.real; meta += b.meta; } }
+    const br = n => n.toLocaleString('pt-BR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+    assert.equal(r.real, br(real)); assert.equal(r.meta, br(meta)); assert.equal(r.tend, '—');
+    assert.match(r.tit, /EXERCÍCIO 202609/);
+    assert.match(r.apoio, /Fechamento Setembro\/26.*Prévia · Real atualizado em \d\d\/\d\d às \d\d:\d\d/);
+    assert.doesNotMatch(r.apoio, /Corridos/);
+    assert.match(r.aviso, /Fechamento de Setembro\/26 · Prévia/);
+    assert.deepEqual([r.press, r.dia, r.rotas, r.gcsv, r.cv], ['true', true, true, false, true]);
+    await page.selectOption('#cadNivel', 'sv');
+    assert.match(await page.textContent('#cadFolhas .cadEsc'), /SV\.G2\./);
+    await page.selectOption('#cadNivel', 'gc');
+    await clica(page);
+    assert.equal(await folhas(page), hoje, 'de volta ao mês atual');
+    assert.equal(await page.evaluate(() => JSON.stringify(P)), antesP, 'o payload não é alterado');
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(2) o Caderno GC e SV sai do mês anterior, com o mês no título e no nome do arquivo', async () => {
+    const {page, ctx, erros} = await abreMa('ant');
+    await clica(page);
+    await page.click('#cadImpGcSv');
+    assert.equal(await page.textContent('#cadSelTit'), 'Caderno GC e SV · GC.G2 · fechamento de Setembro/26');
+    // bibliotecas e entrega de mentira: só o nome, o título e o HTML de cada página
+    await page.evaluate(() => {
+      window.__pdf = {pags: []};
+      RS.carregaScript = async () => {};
+      RS.salvaPdf = async (b, nome) => { __pdf.nome = nome; return 'salvo'; };
+      window.html2canvas = async el => { __pdf.pags.push(el.querySelector('.cadApoio').textContent); return document.createElement('canvas'); };
+      window.jspdf = {jsPDF: function(){ return {addPage(){}, addImage(){}, setProperties(p){ __pdf.tit = p.title; }, output: () => new Blob(['x'])}; }};
+    });
+    await page.click('#cadSelPdf');
+    await page.waitForFunction(() => __pdf.nome);
+    const r = await page.evaluate(() => __pdf);
+    assert.equal(r.nome, 'Caderno_Vendas_G2_Fechamento_202609_GC_SV.pdf');
+    assert.match(r.tit, /^Caderno de Vendas · G2 · fechamento de Setembro\/26 · Prévia/);
+    assert.ok(r.pags.length >= 4 && r.pags.every(x => /Fechamento Setembro\/26/.test(x)));
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(3) selo oficial pela data do config.js; arquivo ausente ou de outro mês = aviso, nunca outro número', async () => {
+    const {page, ctx, erros} = await abreMa('ant', {'/js/config.js': t => String(t).replace('FLASH_FECHAMENTO_OFICIAL: Object.freeze({})',
+      "FLASH_FECHAMENTO_OFICIAL: Object.freeze({'202609': '2026-10-10'})")});
+    await clica(page);
+    assert.match(await page.textContent('#cadFolhas .cadApoio'), /Fechado oficialmente em 10\/10/);
+    await page.selectOption('#bosGcMenu', 'gc:G1');
+    await page.waitForFunction(() => /não está disponível/.test(document.getElementById('cadAviso').textContent));
+    assert.equal(await folhas(page), '');
+    assert.equal(await page.isDisabled('#cadImpGcSv'), true);
+    assert.deepEqual(erros, []);
+    await ctx.close();
+    const b = await abreMa('cadvend');
+    await clica(b.page);
+    assert.match(await b.page.textContent('#cadAviso'), /não está disponível/);
+    assert.equal(await folhas(b.page), '');
+    assert.deepEqual(b.erros, []);
+    await b.ctx.close();
+  });
+
+  test('(4) no fechamento o botão fica desligado (o Caderno já é o do mês que passou); reentrar volta ao mês atual', async () => {
+    const {page, ctx} = await abreMa('fech');
+    assert.equal(await page.isDisabled('#cadAnt'), true);
+    assert.match(await page.getAttribute('#cadAnt', 'title'), /já está mostrando o fechamento/);
+    await ctx.close();
+    const b = await abreMa('ant');
+    await clica(b.page);
+    await b.page.click('#bosMenu [data-tela="resumo"]');
+    await b.page.click('#boAba-caderno');
+    assert.equal(await b.page.getAttribute('#cadAnt', 'aria-pressed'), 'true', 'trocar de tela mantém');
+    await b.page.evaluate(() => { CAD.sai(); CAD.entra(); BO.render(); });
+    assert.equal(await b.page.getAttribute('#cadAnt', 'aria-pressed'), 'false');
+    await b.ctx.close();
+  });
+
+  test('(5) lista nova a partir de outubro: o mês atual com os itens novos, o anterior com os de antes', async () => {
+    const nova = t => String(t).replace(/Object\.freeze\(typeof CAD_VIGENCIA_202701.*?\[\]\)/, `Object.freeze([{desde: '202610', itensGc: {}, cv: CAD_PLANILHA_CV,
+      planilha: {ordemProgramas: ['ICS GC'], escopos: {G2: 'MISTA'}, itens: [
+        {item: 'NOVO', tipo: 'COBERTURA', fonte: 'ind', chave: 'ARTD KO', programa: 'ICS GC', cargo: 'TODOS', segmento: 'TODOS'}]}}])`);
+    const base = await abreMa('ant');
+    await clica(base.page);
+    const setembro = await folhas(base.page);
+    await base.ctx.close();
+    const {page, ctx, erros} = await abreMa('ant', {'/js/caderno_vigencia.js': nova});
+    const macros = await page.evaluate(() => P.GROUPS.VOLUME);
+    assert.deepEqual((await cartoes(page)).filter(k => !macros.includes(k) && k !== 'VENDAZERO'), ['ARTD KO'], 'outubro: só o item novo');
+    await clica(page);
+    assert.equal(await folhas(page), setembro, 'setembro: os itens de antes, byte a byte');
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(6) cadVigencia: a última que já começou no mês do payload; sem nenhuma, a planilha de hoje', () => {
+    const vm = require('node:vm'), c = vm.createContext({});
+    vm.runInContext(fs.readFileSync(path.join(DIR_JS, 'caderno_vigencia.js'), 'utf-8') + ';globalThis.v = cadVigencia; globalThis.a = cadAnomes;', c);
+    const l = [{desde: '202701'}, {desde: '202704'}], d = m => (c.v({MES_LABEL: m}, l) || {}).desde;
+    assert.deepEqual(['Dezembro/26', 'Janeiro/27', 'Março/27', 'Abril/27', 'Janeiro/28', ''].map(d),
+      [undefined, '202701', '202701', '202704', '202704', undefined]);
+    assert.equal(c.v({MES_LABEL: 'Janeiro/27'}), null, 'ainda sem lista nova');
+    assert.equal(c.a({MES_LABEL: 'Março/27'}), '202703');
+    const cad = contextoCad(), f = m => { require('node:vm').runInContext(`globalThis.__m = cadMesAnterior({MES_LABEL: '${m}'})`, cad); return cad.__m; };
+    assert.deepEqual(['Janeiro/27', 'Abril/27', 'Outubro/26'].map(f), ['Dezembro/26', 'Março/27', 'Setembro/26']);
+  });
+});
+
+/* =====================================================================
    Parte DV — Caderno de Vendas por dia de visita (18/12/2026; README, "Caderno por dia de visita"): o campo "Dia de visita"
    abre SEMPRE em "Hoje" (a folha de antes, byte a byte); outro dia = os clientes com visita nele, com a meta do dia da
    data, na tela e na exportação, também no sábado, quando o "Hoje" não tem carteira.
@@ -20389,5 +20558,106 @@ describe('Parte BND — botão BAND do Back Office', {skip: pular}, () => {
       assert.ok(w <= 0, `${t}: ${w}`);
     }
     assert.deepEqual(erros, []); await ctx.close();
+  });
+});
+
+/* =====================================================================
+   Parte MB — Itens de Janeiro/27 (apresentação "Premia BAND 2027", 31/12/2026; caderno_planilha_202701.js e
+   caderno_vigencia.js): com o payload de janeiro, os cards, o Caderno e as telas de resumo mostram a lista nova; com o de
+   dezembro ou de antes, nada muda (as outras Partes rodam assim).
+   ===================================================================== */
+function montaJaneiro(p, o){
+  p.MES_LABEL = 'Janeiro/27';
+  const C = p.CADERNO_ITENS, ic = k => C.IND_COB.indexOf(k), CC = p.COBERTOS_CADERNO = p.COBERTOS_CADERNO || {};
+  Object.values(p.DATA).forEach(svs => Object.values(svs).forEach(rs => Object.keys(rs).forEach((r, j) => {
+    const x = C.ROTAS[r] = C.ROTAS[r] || {v: C.IND_VOL.map(() => null), c: C.IND_COB.map(() => null), f: C.IND_FAT.map(() => null)};
+    C.IND_VOL.forEach((k, i) => { if(!x.v[i]) x.v[i] = [50 + i, 20 + j, 10, 2, 40]; });
+    const pvs = (p.CLIENT_ROSTER[r] || []).map(c => c[0]);
+    for(const [k, n] of [['MONSTER', 2], ['FINI', 1], ['SKYY', 1]]){
+      const ja = pvs.slice(0, n); x.c[ic(k)] = [4, ja.length]; if(ja.length) (CC[r] = CC[r] || {})[k] = ja; }
+    x.c[ic('ARTD 3 SKUS')] = [3, 1]; x.c[ic('B2B')] = [5, 1]; x.f[0] = [1000, 400];
+  })));
+  C.ROTAS.G112.c[ic('MONSTER')] = null;                 // rota sem o item: indisponível, nunca 0
+  o.itensCaderno = o.itensCaderno || {IND_VOL: C.IND_VOL, IND_COB: C.IND_COB, IND_FAT: C.IND_FAT, volume: {}, clientes: {}, faturamento: {}};
+  const pv = p.CLIENT_ROSTER.G111.map(c => c[0]);
+  o.itensCaderno.clientes.G111 = {...o.itensCaderno.clientes.G111, MONSTER: [pv[0], pv[pv.length - 1]]};   // um já coberto e um novo
+}
+describe('Parte MB — itens de Janeiro/27', {skip: pular}, () => {
+  const vm = require('node:vm');
+  comTrocaPadrao({'/js/caderno_planilha_cv.js': cvSeg});
+  const P_ = nome => JSON.parse(fs.readFileSync(path.join(DADOS[nome], 'payload.json'), 'utf-8'));
+  const cards = (page, abaK) => page.evaluate(a => { document.querySelector(`.tab[data-g="${a}"]`).click();
+    return itensAba().map(d => `${d.key}`); }, abaK);
+  const rotas = (p, g) => Object.values(p.DATA[g]).flatMap(s => Object.keys(s));
+  const ICS_M = ['MONSTER', 'CERVEJAS 600ML RETORNAVEL', 'CERVEJAS', 'PB itv SUCOS', 'VENDAZERO'];
+  const ICS_S = ['PB itv MONSTER', 'PB itv CERVEJA PREMIUM', 'PB itv REFRI SABORES ZERO', 'PB itv POWERADE', 'PB itv SUCOS', 'MONSTER', 'VENDAZERO'];
+  const NN_M = ['PERFETTI TT', 'DREHER', 'CAMPARI', 'ARTD KO', 'APEROL', 'FINI'], PB_M = ['PB itc B2B', 'PB itf B2B'];
+  const NN_S = ['PB itv ARTD KO', 'PB itv CAMPARI', 'APEROL', 'PB itc SKYY'];
+
+  test('(1) as abas de cada perfil = o quadro da apresentação; Todos a Bordo não existe', async () => {
+    const {page, ctx, erros} = await abre('jan', {entrar: 'dir'});
+    const casos = [['dir', ICS_M, NN_M, PB_M], [{perfil: 'gc', gc: 'G1'}, ICS_M, NN_M, PB_M],
+      [{perfil: 'gc', gc: 'AT'}, ICS_S, [...NN_S, 'ARTD KO'], ['PB itv MONSTER', 'MONSTER']],
+      [{perfil: 'sv', gc: 'AT', sv: 'SV.AT.1'}, ICS_S, [...NN_S, 'PB itc ARTD 3 SKUS'], ['PB itv ARTD KO', 'MONSTER']],
+      [{perfil: 'rota', gc: 'G1', rota: 'G111'}, ICS_M, NN_M, PB_M],
+      [{perfil: 'rota', gc: 'AT', rota: '411'}, ICS_S, [...NN_S, 'PB itc ARTD 3 SKUS'], ['PB itv ARTD KO', 'MONSTER']]];
+    for(const [i, [e, ics, nn, pb]] of casos.entries()){
+      if(i) await vaiPara(page, e);
+      assert.equal(await page.evaluate(() => document.querySelector('.tab[data-g="INCENTIVO"]').hidden), true);
+      assert.deepEqual([await cards(page, 'ICS_GC'), await cards(page, 'NOVOS_NEG'), await cards(page, 'PREMIA')], [ics, nn, pb], JSON.stringify(e));
+    }
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(2) Monster: Meta, Real, online só de quem não comprou, e rota sem o item indisponível', async () => {
+    const p = P_('jan'), i = p.CADERNO_ITENS.IND_COB.indexOf('MONSTER');
+    const {page, ctx, erros} = await abre('jan', {entrar: {perfil: 'gc', gc: 'G1'}});
+    const r = await page.evaluate(() => { const rs = rotasAtuais(), b = agrega(rs).ind.MONSTER;
+      return {meta: b.meta, real: b.real, onl: onlineCob('MONSTER', rs), sem: DATA.G1['SV.G1.1'].G112.indicators.MONSTER.unavailable,
+        opo: OPORTUNIDADES_DIA.G111.MONSTER, agenda: (CLIENTES_HOJE.G111 || []).filter(c => !COBERTOS.G111.MONSTER.includes(c[0])).length}; });
+    const vals = rotas(p, 'G1').map(x => p.CADERNO_ITENS.ROTAS[x].c[i]).filter(Boolean);
+    assert.equal(r.meta, vals.reduce((s, x) => s + x[0], 0)); assert.equal(r.real, vals.reduce((s, x) => s + x[1], 0));
+    assert.equal(r.onl, 1); assert.equal(r.sem, true); assert.equal(r.opo, r.agenda);
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(3) Executiva, Resumo e Painel de ritmo com as coberturas de janeiro', async () => {
+    const {page, ctx, erros} = await abre('jan', {entrar: {perfil: 'gc', gc: 'G1'}, aba: null});
+    const ex = await page.evaluate(() => [...document.querySelectorAll('#exCob tbody')].map(t => [t.dataset.g, [...t.querySelectorAll('tr')].map(x => x.dataset.k).sort()]));
+    assert.deepEqual(ex, [['ICS_GC', ICS_M.filter(k => !/^PB|VENDA/.test(k)).sort()], ['NOVOS_NEG', NN_M.slice().sort()]]);
+    const ks = await page.evaluate(() => montaRitmo(P, {tipo: 'gc', gcs: ['G1'], blocos: ['ics', 'nn', 'tab']}).paginas[0].blocos.map(b => [b.k, b.linhas.map(l => l.key), b.linhas.every(l => l.nome && !/undefined/.test(l.nome))]));
+    assert.deepEqual(ks[0][1].filter(k => !ICS_M.includes(k)), []); assert.ok(ks[0][1].includes('MONSTER'));
+    assert.deepEqual(ks.map(x => [x[0], x[2]]), [['ics', true], ['nn', true]]);
+    assert.deepEqual(erros, []);
+    await ctx.close();
+  });
+
+  test('(4) Caderno: os cartões e os selos são os de janeiro', () => {
+    const c = vm.createContext({console, CONFIG: {}});
+    for(const a of ['config', 'nucleo', 'caderno_planilha', 'caderno_planilha_cv', 'caderno_planilha_202701', 'caderno_vigencia', 'caderno_vendedor', 'caderno'])
+      vm.runInContext(fs.readFileSync(path.join(DIR_JS, a + '.js'), 'utf-8'), a === 'config' ? vm.createContext({}) : c);
+    c.p = P_('jan');
+    const ks = (gc, sv) => { c.a = [gc, sv]; return JSON.parse(vm.runInContext(
+      'JSON.stringify((x => [...x.vol, ...x.cob].map(d => d.fonte + " " + d.chave + " " + d.progs.join("+")))(cadCartoesPlanilha(a[0], a[1], [], p)))', c)); };
+    assert.deepEqual(ks('AT', '').filter(x => !/FOCO/.test(x)), ['itv MONSTER ICS GC+PREMIA BAND', 'itv CERVEJA PREMIUM ICS GC', 'itv REFRI SABORES ZERO ICS GC',
+      'itv POWERADE ICS GC', 'itv SUCOS ICS GC', 'itv ARTD KO NOVOS NEGÓCIOS', 'itv CAMPARI NOVOS NEGÓCIOS', 'ind MONSTER ICS GC+PREMIA BAND',
+      'ind APEROL NOVOS NEGÓCIOS', 'itc SKYY NOVOS NEGÓCIOS', 'ind ARTD KO NOVOS NEGÓCIOS']);
+    assert.ok(ks('AT', 'SV.AT.1').includes('itc ARTD 3 SKUS NOVOS NEGÓCIOS'));
+    assert.ok(![...ks('G1', ''), ...ks('AT', '')].some(x => /BORDO|DESAFIO|PLUS|CAMPARI CLUB|PERFORMANCE/.test(x)));
+    // dezembro segue com a lista de 2026
+    c.p.MES_LABEL = 'Dezembro/26';
+    assert.ok(ks('G1', '').some(x => /TODOS A BORDO/.test(x)));
+  });
+
+  test('(5) payload de dezembro: a função da vigência não toca em nada', () => {
+    const c = vm.createContext({console});
+    for(const a of ['caderno_planilha', 'caderno_planilha_cv', 'caderno_planilha_202701', 'caderno_vigencia'])
+      vm.runInContext(fs.readFileSync(path.join(DIR_JS, a + '.js'), 'utf-8'), c);
+    c.p = {...P_('seg'), MES_LABEL: 'Dezembro/26'};
+    const antes = JSON.stringify(c.p);
+    vm.runInContext('cadAplicaVigencia(p)', c);
+    assert.equal(JSON.stringify(c.p), antes);
   });
 });

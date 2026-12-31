@@ -112,6 +112,7 @@ function aplicaOnline(){
   const v = onlineValido(ONLINE_BRUTO) ? ONLINE_BRUTO : null;
   if(v === ONLINE) return false;
   ONLINE = v;
+  if(typeof cadAplicaVigenciaOnline==='function') cadAplicaVigenciaOnline(ONLINE, P);   // itens novos do mês
   if(P) aplicaRevertidos();
   return true;
 }
@@ -1819,12 +1820,13 @@ const NOTA_PB = 'Lista só dos clientes de hoje (a compra por cliente dos itens 
 let _rlCob = [];
 // itens de cobertura da Prêmia Band para o consultor da rota: [{fonte, chave}] (sem a planilha: nenhum)
 function itensPremiaRota(r){
-  if(typeof CAD_PLANILHA_CV==='undefined' || !CAD_PLANILHA_CV || !Array.isArray(CAD_PLANILHA_CV.itens)) return [];
-  const ix = ROTA_IDX[r] || [], e = (CAD_PLANILHA_CV.escoposRota || {})[r];
-  const seg = (e && e.segmento) || (typeof cadSegmento==='function' ? cadSegmento(ix[0], ix[1]) : null);
-  const todos = typeof CAD_PLANILHA!=='undefined' && CAD_PLANILHA && Array.isArray(CAD_PLANILHA.itens) ? CAD_PLANILHA.itens.filter(l => l.cargo==='TODOS') : [];
+  const CVP = NUCLEO.planilha(P, true), PLP = NUCLEO.planilha(P);
+  if(!CVP || !Array.isArray(CVP.itens)) return [];
+  const ix = ROTA_IDX[r] || [], e = (CVP.escoposRota || {})[r];
+  const seg = (e && e.segmento) || (typeof cadSegmento==='function' ? cadSegmento(ix[0], ix[1], P) : null);
+  const todos = PLP && Array.isArray(PLP.itens) ? PLP.itens.filter(l => l.cargo==='TODOS') : [];
   const out = [];
-  for(const l of [...CAD_PLANILHA_CV.itens.filter(l => l.cargo==='CONSULTOR'), ...todos]){
+  for(const l of [...CVP.itens.filter(l => l.cargo==='CONSULTOR'), ...todos]){
     if(l.programa!=='PREMIA BAND' || l.tipo!=='COBERTURA' || (l.segmento!==seg && l.segmento!=='TODOS')) continue;
     if(!out.some(x => x.fonte===l.fonte && x.chave===l.chave)) out.push({fonte:l.fonte, chave:l.chave});
   }
@@ -3133,7 +3135,8 @@ const ROT_ABA_PB = {'REFRI SS':'Refri SS', 'REFRI SABORES ZERO':'Refri Sabores Z
   // da linha da planilha ('DV FRUT', 'EISENBANH ESTILOS')
   'SABORES TT':'Sabores TT', 'REFRI ZERO':'Refri Zero', 'SOL':'Sol', 'EISENBAHN':'Eisenbahn', 'MONSTER':'Monster',
   'DEL VALLE FRUT':'Del Valle Frut', 'SPRITE':'Sprite', 'KAPO':'Kapo', 'EISENBAHN ESTILOS':'Eisenbahn Estilos',
-  'ARTD 3 SKUS':'Artd 3 SKUs', 'REFRI RETORNAVEIS':'Refri Retornáveis', 'APERITIVO':'Aperitivo'};
+  'ARTD 3 SKUS':'Artd 3 SKUs', 'REFRI RETORNAVEIS':'Refri Retornáveis', 'APERITIVO':'Aperitivo',
+  'CAMPARI':'Campari', 'CERVEJA PREMIUM':'Cerveja Premium', 'SKYY':'Skyy', 'FINI':'Fini'};
 let _pbP = null, _pbNos = null;
 
 /* ---------- itens por SEGMENTO nas abas ICS GC, Novos Negócios, Todos a Bordo e Prêmia Band (KO, 09/12/2026) ----------
@@ -3160,9 +3163,17 @@ const TIPOS_SEG = ['COBERTURA', 'VOLUME', 'FATURAMENTO'];
 /* equivalências da planilha por programa (só fonte 'ind'): a linha EISENBAHN do bloco Todos a Bordo é o Eisenbahn 600ml
    (decisão da Karen, 09/12/2026), o card INC EISENBAHN 600ML que a aba já tem: nada de 6º card */
 const EQUIV_PROG = {'TODOS A BORDO': {'EISENBAHN':'INC EISENBAHN 600ML'}};
-const plSeg = () => typeof CAD_PLANILHA!=='undefined' && CAD_PLANILHA && CAD_PLANILHA.escopos && Array.isArray(CAD_PLANILHA.itens)
-  ? CAD_PLANILHA : null;
-const plSegCv = () => typeof CAD_PLANILHA_CV!=='undefined' && CAD_PLANILHA_CV && Array.isArray(CAD_PLANILHA_CV.itens) ? CAD_PLANILHA_CV : null;
+// as planilhas do MÊS do payload (caderno_vigencia.js); chamadas centenas de vezes por desenho, então memoizadas por P
+let _plP = null, _plGs = null, _plCv = null;
+function plDoMes(){
+  if(_plP===P) return;
+  const g = NUCLEO.planilha(P), c = NUCLEO.planilha(P, true);
+  _plP = P; _plGs = g && g.escopos && Array.isArray(g.itens) ? g : null; _plCv = c && Array.isArray(c.itens) ? c : null;
+}
+// a vigência do mês com grupos próprios (2027 em diante)
+const vigGrupos = () => { const v = typeof cadVigencia==='function' ? cadVigencia(P) : null; return !!(v && v.grupos); };
+const plSeg = () => { plDoMes(); return _plGs; };
+const plSegCv = () => { plDoMes(); return _plCv; };
 const segEsc = u => ((plSeg() || {}).escopos || {})[u] || null;
 // a planilha tem segmentos de gerência/supervisão (escopos vazio = sem segmento: as abas de antes)
 const temEscopos = () => !!plSeg() && Object.keys(plSeg().escopos).length > 0;
@@ -3198,27 +3209,34 @@ const ITENS_GC_ABA = Object.freeze({
   }
 });
 // os itens próprios da gerência na aba, no formato do itensProg (null = a unidade segue a planilha)
+// a tabela daqui é da lista de 2026; a lista do mês (caderno_vigencia.js) traz a dela em itensGc
+const tabGcAba = () => { const v = typeof cadVigencia==='function' ? cadVigencia(P) : null; return v ? v.itensGc || {} : ITENS_GC_ABA; };
 function itensGcAba(a, u){
   const gs = (u && !u.sv && !u.rota && u.gcs) || [];
-  const its = gs.length===1 ? ((ITENS_GC_ABA[gs[0]] || {})[a] || null) : null;
+  const tab = tabGcAba();
+  const its = gs.length===1 ? ((tab[gs[0]] || {})[a] || null) : null;
   return its ? its.map(l => ({key: l.fonte==='ind' ? l.chave : `PB ${l.fonte} ${l.chave}`, fonte:l.fonte, chave:l.chave,
     tipo:l.tipo, item:l.item, segs:null})) : null;
 }
 let _segP = null, _segIt = {};
 // itens de um programa da planilha: [{key, fonte, chave, tipo, item, segs}] (um por par fonte+chave, com os segmentos em
 // que ele aparece); a ordem é a da planilha (a do consultor e depois a de GC/SV, a mesma da Prêmia Band de antes)
-function itensProg(prog){
+function itensProg(prog, segs){        // `segs` = só as linhas desses segmentos, na ordem deles (a lista do mês)
   if(_segP!==P){ _segP = P; _segIt = {}; }
-  if(_segIt[prog]) return _segIt[prog];
+  const ck = segs ? prog + '|' + segs.join() : prog;
+  if(_segIt[ck]) return _segIt[ck];
   const m = new Map();
+  const vig = vigGrupos();      // na lista de 2027 o gerente da segmentada tem itens próprios: só na gerência (itensGcAba)
   for(const l of [...((plSegCv() || {}).itens || []), ...((plSeg() || {}).itens || [])]){
+    if(vig && l.cargo==='GERENTE COMERCIAL') continue;
+    if(segs && l.segmento!=='TODOS' && !segs.includes(l.segmento)) continue;
     if(l.programa!==prog || !TIPOS_SEG.includes(l.tipo) || !(l.fonte==='ind' || PB_FONTES[l.fonte])) continue;
     const chave = l.fonte==='ind' ? ((EQUIV_PROG[prog] || {})[l.chave] || l.chave) : l.chave;
     const key = l.fonte==='ind' ? chave : `PB ${l.fonte} ${chave}`;
     if(!m.has(key)) m.set(key, {key, fonte:l.fonte, chave, tipo:l.tipo, item:l.item, segs:new Set()});
     m.get(key).segs.add(l.segmento);
   }
-  return (_segIt[prog] = [...m.values()]);
+  return (_segIt[ck] = [...m.values()]);
 }
 function rotItemSeg(d){
   if(d.fonte==='ind') return rotuloInd(d.chave);
@@ -3294,8 +3312,9 @@ function itensAba(a = aba, u = unidAtual()){
 function itensAbaCalc(a, u){
   const prog = PROG_ABA[a], segs = prog ? segsUnid(a, u) : null;
   if(!segs) return null;
+  // com a lista do mês (caderno_vigencia.js), a mista segue a planilha como os outros segmentos (o Sucos de volume é card)
   // ICS GC da mista = os cards de HOJE (GROUPS.ICS_GC, todas as rotas, byte a byte a main): a lista de antes
-  if(a==='ICS_GC' && segs.length===1 && segs[0]==='MISTA') return null;
+  if(a==='ICS_GC' && segs.length===1 && segs[0]==='MISTA' && !vigGrupos()) return null;
   const todos = itensProg(prog);
   if(!todos.length) return null;
   const G = a==='PREMIA' ? [] : ((GROUPS || {})[a] || []), doProg = new Set(todos.map(d=>d.key));
@@ -3305,6 +3324,8 @@ function itensAbaCalc(a, u){
   const daGc = itensGcAba(a, u);
   let lista = [...(daGc || todos.filter(d=>segs.some(s=>temSegItem(d, s)))), ...fora].map((d, i)=>({d, i}))
     .sort((x, y)=>pos(x.d) - pos(y.d) || x.i - y.i).map(x=>x.d);
+  // lista do mês (2027): a ordem é a do quadro do segmento, com a Venda Zero no fim
+  if(vigGrupos()) lista = [...(daGc || itensProg(prog, segs)), ...fora];
   // item que o escopo não tem (nenhuma rota com ele disponível) não aparece; os da aba de antes (GROUPS) ficam como
   // na main ("Exclusivo portfólio Full" / "Sem meta" do Todos a Bordo, Venda Zero e Imperdoáveis pela regra de sempre)
   if(u.atual){ const R = rotasAtuais(); lista = lista.filter(d=>G.includes(d.key) || temRotaItem(d, R, a)); }
@@ -3342,7 +3363,8 @@ function itensChaveTodos(){
   for(const prog of Object.values(PROG_ABA)) for(const d of itensProg(prog))
     if(d.fonte!=='ind' && !m.has(d.key)) m.set(d.key, {...d, rot:rotItemSeg(d)});
   // os itens próprios de uma gerência (ITENS_GC_ABA) que a planilha não tem (ex.: MONSTER na Prêmia Band da AT)
-  for(const g of Object.keys(ITENS_GC_ABA)) for(const a of Object.keys(ITENS_GC_ABA[g])) for(const d of itensGcAba(a, {gcs:[g]}))
+  const tab = tabGcAba();
+  for(const g of Object.keys(tab)) for(const a of Object.keys(tab[g])) for(const d of itensGcAba(a, {gcs:[g]}))
     if(d.fonte!=='ind' && !m.has(d.key)) m.set(d.key, {...d, rot:rotItemSeg(d)});
   return [...m.values()];
 }

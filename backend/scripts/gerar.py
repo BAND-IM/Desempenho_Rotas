@@ -44,7 +44,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from gerador import caderno_dias, caderno_itens, calendario, fechamentos, fontes, por_gerencia, saida, validacao  # noqa: E402
+from gerador import (caderno_anterior, caderno_dias, caderno_itens, calendario, fechamentos, fontes,  # noqa: E402
+                     por_gerencia, saida, validacao)
 from gerador.consulta import Consulta  # noqa: E402
 from gerador.online import do_publicado, manter_publicado, montar_online  # noqa: E402
 from gerador.payload import montar_payload, online_ks_tt  # noqa: E402
@@ -169,6 +170,7 @@ def main() -> int:
     if args.so_online and not f.online.fechamento_mes:
         f.online.fechamento_mes = fontes.fechamento_pelo_payload(base, agora.date())
     arquivos: dict[str, dict] = {}
+    anterior = None
     if recarga:
         erros, avisos = [], [recarga]
     else:
@@ -261,6 +263,22 @@ def main() -> int:
                 mudou.append(f"{por_gerencia.PASTA}/")
         except Exception as erro:  # noqa: BLE001
             log.warning("Caderno por dia de visita: falhou (%s: %s); a rodada segue sem ele.", type(erro).__name__, erro)
+
+        # fechamento do mês anterior no Caderno (frontend/data/gc/ant_<GC>.json): a foto do mês e os Reais refeitos.
+        # Também depois de tudo gravado; falha = aviso e ficam os arquivos de antes.
+        inicio_ant = relogio.monotonic()
+        try:
+            gravados, avisos_ant = caderno_anterior.gerar(
+                cons, f, payload, anterior, arquivos.get(mapeamento.ARQ_FECHAMENTOS) or fech_publicado, destino, agora)
+            for a in avisos_ant:
+                log.warning("Aviso: %s", a)
+            ant_s = relogio.monotonic() - inicio_ant
+            log.info("Caderno do mês anterior: %d arquivos atualizados em %.1f s.", len(gravados), ant_s)
+            _github_output(caderno_anterior_s=f"{ant_s:.1f}")
+            if gravados and f"{por_gerencia.PASTA}/" not in mudou:
+                mudou.append(f"{por_gerencia.PASTA}/")
+        except Exception as erro:  # noqa: BLE001
+            log.warning("Caderno do mês anterior: falhou (%s: %s); ficam os arquivos de antes.", type(erro).__name__, erro)
     log.info("Arquivos atualizados: %s (%.0f s no total)", ", ".join(mudou) or "nenhum (dados iguais)",
              relogio.monotonic() - inicio)
     print("CHANGED=" + ",".join(mudou))

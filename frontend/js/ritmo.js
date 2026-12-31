@@ -28,8 +28,8 @@ function montaRitmo(P, escopo){
   const MAX_LINHAS = 17;     // linhas do corpo por página (Volume 1 + 5, ICS GC 1 + 10): abaixo disso a letra fica pequena para a sala
   const N = NUCLEO, D = P.DATA || {};
   const VOL = ['VOL REFRIGERANTES','VOL CERVEJAS','VOL STILL','VOL AGUA MINERAL','VOL DEST+ART+CND'];
-  const COB = ['CCTM 2L PET','KS TT','REFRI SABORES ZERO','POWERADE','KAPO','CERVEJAS','CERVEJAS 600ML RETORNAVEL',
-               'EISENBAHN','ARTD KO','VENDAZERO'];
+  const COB = N.itensIcs(P, ['CCTM 2L PET','KS TT','REFRI SABORES ZERO','POWERADE','KAPO','CERVEJAS','CERVEJAS 600ML RETORNAVEL',
+               'EISENBAHN','ARTD KO','VENDAZERO']);
   const NOMES = {'VOL REFRIGERANTES':'Refrigerantes','VOL CERVEJAS':'Cervejas','VOL STILL':'Still',
     'VOL AGUA MINERAL':'Água Mineral','VOL DEST+ART+CND':rotuloFront('VOL DEST+ART+CND'),'CCTM 2L PET':'CCTM 2L Pet','KS TT':'KS TT',
     'REFRI SABORES ZERO':'Refri Sab. Zero','POWERADE':'Powerade','KAPO':'Kapo','CERVEJAS':'Cervejas',
@@ -104,7 +104,7 @@ function montaRitmo(P, escopo){
   /* a gerência tem item de cobertura do ICS GC (os COB) no segmento dela, pela planilha de segmentação (KO, 09/12/2026;
      a mesma regra dos cards do ICS GC no painel: o segmento da GERÊNCIA): a AT (SEGMENTADA) não tem. Sem a planilha ou sem
      segmento, tem (como antes). A planilha é constante de dados (caderno_planilha.js), não DOM nem online. */
-  const PL = typeof CAD_PLANILHA !== 'undefined' && CAD_PLANILHA && CAD_PLANILHA.escopos ? CAD_PLANILHA : null;
+  const _pl = NUCLEO.planilha(P), PL = _pl && _pl.escopos ? _pl : null;
   const icsDoGc = gc => { const s = PL && PL.escopos[gc];
     return !s || (PL.itens || []).some(l => l.programa==='ICS GC' && l.tipo==='COBERTURA' && l.segmento===s &&
       l.fonte==='ind' && COB.includes(l.chave)); };

@@ -5,7 +5,7 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
 
 ## Estrutura e comandos
 
-- `frontend/`: site publicado. JS clássico (sem build, sem módulos ES): `config.js` → `nucleo.js` → `prioridades.js` → `app.js` → `resumo.js` → `ritmo.js` → `resumo_vendas.js` → `fechamentos.js` → `backoffice_staff.js` → `backoffice.js` → `caderno_planilha.js` (dados da planilha de segmentação, gerado) → `caderno_planilha_cv.js` (a do caderno do vendedor, cargo CONSULTOR, gerado) → `caderno_vendedor.js` → `caderno.js` → `main.js`,
+- `frontend/`: site publicado. JS clássico (sem build, sem módulos ES): `config.js` → `nucleo.js` → `prioridades.js` → `app.js` → `resumo.js` → `ritmo.js` → `resumo_vendas.js` → `fechamentos.js` → `backoffice_staff.js` → `backoffice.js` → `caderno_planilha.js` (dados da planilha de segmentação, gerado) → `caderno_planilha_cv.js` (a do caderno do vendedor, cargo CONSULTOR, gerado) → `caderno_vigencia.js` (qual planilha vale em cada mês) → `caderno_vendedor.js` → `caderno.js` → `main.js`,
   todos com `defer` e compartilhando globais (`P`, `DATA`, `sel`, `RS`, `RT`, `FECH`, `BOS`, `BO`, `CAD`, `NUCLEO`, `PRIO`...). Dados em `frontend/data/` (gerados, não editar à mão).
 - `backend/`: `odata/` (cópia do kit `C:\Users\luan.arantes\Documents\Teste_ODATA`, sem pandas), `gerador/`, `scripts/`, `tests/`.
 - Testes (sem rede, stdlib `unittest`): `cd backend && python -m unittest discover -s tests -t .`
@@ -1575,6 +1575,29 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
   positivado / total; matinal, sem o `revertido`); a altura do cliente conta a marca no `x0` do nome; (3)
   `cadCvIdCliente(pv, seg, gel)` + " · N geladeira(s)" do `COMODATO_CLIENTE[rota][pv][3]` (>= 1). Testes: Parte AS (2)
   e `caderno_vendedor_invariantes.js` (`temReversao`, `revEsperado`, `vdzEsperado`, `gelEsperado`; `LE_CV` lê o `vdz`).
+- **Fechamento do mês anterior no Caderno e a lista de itens por mês (31/12/2026; README, "Fechamento do mês anterior no
+  Caderno")**: `#cadAnt` na barra do Caderno (`ST.ant`; `entra()` zera; só níveis gc/sv; desligado no fechamento) desenha
+  `data/gc/ant_<GC>.json` pelo mesmo `montaCaderno` (`PD()` = `arqAnt().dados`; `cadAntValido`: ANOMES = mês antes do P;
+  `SITUACAO_MES` = "Prévia · Real atualizado em ..." | "Fechado oficialmente em dd/mm"; PDF `..._Fechamento_AAAAMM...`).
+  `gerador/caderno_anterior.py`, chamado no fim do `gerar.py` (try/except; nunca reprova; fora da só-online e da `--rota`):
+  `foto()` congela metas, estrutura, nomes, GROUPS e itens (nas rodadas de FECHAMENTO, ou do payload publicado na virada);
+  fora do fechamento, `atualizar()` refaz o Real em 4 blocos independentes (`BLOCOS`: macros = `fechamentos.json`; volume =
+  itens pela rota da META; cob = `caderno.cheio`/`caderno_itens.cheio`; b2b); bloco que falhou ou gerência com menos de
+  `MINIMO` (50%) do anterior = números de antes. Sem dado de cliente. Sem foto: `scripts/foto_mes_anterior.py`; conferir:
+  `scripts/conferir_caderno_anterior.py`.
+  **Planilha por mês**: TODO leitor da planilha de segmentação usa `NUCLEO.planilha(P, cv)` (nunca `CAD_PLANILHA` direto),
+  que segue `CAD_VIGENCIAS`/`cadVigencia(P)` (`caderno_vigencia.js`, entre as planilhas e o `caderno_vendedor.js`), pelo
+  MES_LABEL do payload DESENHADO. `cadSegmento`, `cadCartoesPlanilha`, `cadCvSegmento`, `cadCvItens` e `cadCvTemPagina`
+  recebem o P no fim. Lista nova = arquivos novos + uma linha na tabela; as planilhas atuais não mudam. `ITENS_GC_ABA` vale
+  só sem vigência (a nova traz `itensGc`). Testes: Parte MA e `test_caderno_anterior.py`.
+  **Lista de Janeiro/27** (31/12/2026; README, "A lista de itens de cada mês"): `caderno_planilha_202701.js` (planilha, cv e
+  `CAD_VIGENCIA_202701` {desde, grupos, promove, itensGc}; escrita da apresentação "Premia BAND 2027": NUNCA pôr aqui os
+  valores em R$ dela). `cadAplicaVigencia(P)` (main.js, `aplicaPayload`; e no arquivo do mês anterior) troca `GROUPS`/
+  `COV_GRUPO`/`LABELS` e promove MONSTER e FINI da `CADERNO_ITENS` a indicadores; `cadAplicaVigenciaOnline` faz o mesmo no
+  online. Sem INCENTIVO nos GROUPS = sem Todos a Bordo. Linhas do cargo GERENTE COMERCIAL só valem na folha/painel da GC
+  (`itensGc`). Gerador: fim de `ITENS_CADERNO` = CAMPARI vol, CERVEJA PREMIUM vol e MONSTER cob; MONSTER existe em volume E
+  cobertura com o mesmo nome (`caderno_itens.disponiveis` separa por medida). Payload +185 KB (7,72 MB; atenção em 8).
+  Falta: Missões Guiadas, Positivação e Imperdoáveis. Testes: Parte MB.
 - **Caderno por dia de visita (18/12/2026; README, "Caderno por dia de visita")**: `#cadDia` na barra do Caderno (só com o
   nível Vendedor disponível), `ST.dia` = 'Hoje' a CADA `entra()`. Dados em `data/gc/dias_<GC>.json` (16; fora do payload, que
   está em ~7,4 MB; a pasta `gc/` já entra inteira no `git add` do workflow), de `gerador/caderno_dias.py`, chamado pelo

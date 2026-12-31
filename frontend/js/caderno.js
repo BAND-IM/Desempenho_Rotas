@@ -52,6 +52,8 @@ const CAD_ROTULOS = {
   'REFRI RETORNAVEIS': 'REFRI RETORN', 'SPRITE': 'SPRITE', 'SUCOS': 'SUCOS', 'MONSTER': 'MONSTER', 'SOL': 'SOL',
   'EISENBAHN ESTILOS': 'EISENBAHN EST', 'DEL VALLE FRUT': 'DV FRUT',
   'SPRITE INDIVIDUAL': 'SPRITE IND', 'FINI': 'FINI', 'ARTD 3 SKUS': 'ARTD 3 SKUS', 'SKYY': 'SKYY', 'B2B': 'B2B',
+  // a partir de Janeiro/27 (caderno_planilha_202701.js)
+  'CERVEJA PREMIUM': 'CERV PREMIUM',
 };
 /* Rótulo curto de cada PROGRAMA de acompanhamento (o selo do cartão). Os nomes dos que já apareciam no cartão não
    mudam ('ICS GC', 'Novos Neg.', 'Todos a Bordo'); os novos vêm da decisão da Karen de 30/11/2026. A chave é a
@@ -153,8 +155,8 @@ function cadSvsComFolha(P, gc){
    PREMISSA DECLARADA (decisão da Karen, 30/11/2026): supervisão que TEM folha mas está com segmento `null` na
    planilha usa o segmento da GERÊNCIA dela. Hoje isso vale para a SV.G3.3 e a SV.PA.4, que têm rotas sem página na
    planilha mas não são só de Neutraliza (essas continuam sem folha nenhuma, R-BO-12). Sem a planilha, null. */
-function cadSegmento(gc, sv){
-  const esc = (typeof CAD_PLANILHA !== 'undefined' && CAD_PLANILHA && CAD_PLANILHA.escopos) || {};
+function cadSegmento(gc, sv, P){
+  const esc = (NUCLEO.planilha(P) || {}).escopos || {};
   return (sv ? esc[sv] : null) || esc[gc] || null;
 }
 /* Os cartões de uma folha, em ordem: {fonte, chave, tipo, progs} (um cartão por par fonte+chave, com TODOS os
@@ -163,12 +165,12 @@ function cadSegmento(gc, sv){
    (o da folha ou `TODOS`). Ordem: pelo PRIMEIRO programa do cartão em `ordemProgramas`, empate pela ordem em que a
    linha aparece na planilha; os 5 macros de volume vêm sempre primeiro, na ordem do payload (R-VOL-04).
    `macros` = P.GROUPS.VOLUME (a ordem vem do payload, não daqui). Sem a planilha, devolve null. */
-function cadCartoesPlanilha(gc, sv, macros){
-  const PL = typeof CAD_PLANILHA !== 'undefined' ? CAD_PLANILHA : null;
+function cadCartoesPlanilha(gc, sv, macros, P){
+  const PL = NUCLEO.planilha(P);            // a do MÊS do payload (caderno_vigencia.js)
   if(!PL || !Array.isArray(PL.itens) || !Array.isArray(PL.ordemProgramas)) return null;
-  const cargo = sv ? 'SUPERVISOR' : 'GERENTE COMERCIAL', seg = cadSegmento(gc, sv);
+  const cargo = sv ? 'SUPERVISOR' : 'GERENTE COMERCIAL', seg = cadSegmento(gc, sv, P);
   return cadCartoesDe(PL.itens, l => l.cargo === cargo || l.cargo === 'TODOS', seg, macros, PL.ordemProgramas,
-    cadSegmento(gc));
+    cadSegmento(gc, '', P));
 }
 /* Programas cujo segmento é SEMPRE o da GERÊNCIA, em qualquer folha (GC, SV e a rota do caderno do vendedor).
    Decisão da Karen (11/12/2026): "no ICS, os supervisores e as rotas são sempre iguais ao gerente" — a mesma regra
@@ -406,7 +408,7 @@ function montaCaderno(P, escopo){
      outra: é como o Caderno do VENDEDOR pede a folha da supervisão com os itens do CONSULTOR, para ler a linha da
      rota de cada cartão por ESTA função (R-BO-09: nenhuma conta nova). Sem ele, nada muda. Com ele, o cartão de
      Reversão só entra com `escopo.reversao` (o placar do vendedor pede). */
-  const daPlanilha = e.cartoes || cadCartoesPlanilha(gc, nivel === 'sv' ? sv : '', G.VOLUME || []);
+  const daPlanilha = e.cartoes || cadCartoesPlanilha(gc, nivel === 'sv' ? sv : '', G.VOLUME || [], P);
   function itensFixos(tipo){
     if(tipo === 'vol') return [...(G.VOLUME || []),
       ...Object.keys(P.VOLUME_EXTRA || {}).filter(k => indEscopo[k] && !indEscopo[k].unavailable)]
@@ -506,7 +508,8 @@ function montaCaderno(P, escopo){
   const rotuloEscopo = nivel === 'sv' ? `${sv} · ${cadPrimeiroNome((P.NOME_SUPERVISOR || {})[sv])}` : 'GC. ' + gc;
   function cabecalho(tipo){
     const apoio = [`Dias úteis: ${T}`];
-    if(fech) apoio.push(`Fechamento ${P.MES_LABEL || ''}`);
+    // SITUACAO_MES = caderno do mês anterior: prévia (de quando) ou fechado oficialmente
+    if(fech) apoio.push(`Fechamento ${P.MES_LABEL || ''}`, ...(P.SITUACAO_MES ? [P.SITUACAO_MES] : []));
     else apoio.push(`Corridos: ${P.DIA_ONTEM}`, `Restantes: ${T - P.DIA_ONTEM}`);
     apoio.push(`Pré-venda: ${pvData || '—'}`);
     // dia de visita escolhido: a data da "Meta dia" desta folha (no "Hoje", nada a mais)
@@ -709,6 +712,29 @@ function cadPayloadDaAgenda(P, gc){
     CADERNO_CLIENTES: {DATA: cadDataHoje(P), IND_VOL: [], IND_COB, ROTAS: rotas}};
 }
 
+/* ---------- fechamento do mês anterior (pedido do Fernandes, 31/12/2026) ----------
+   Virou o mês, o comercial ainda baixa o caderno do mês que passou para ver cancelamentos e como ficam os Reais, até o
+   Flash fechar. O arquivo gc/ant_<GC>.json tem a forma de um payload em FECHAMENTO daquele mês, com as metas, a
+   estrutura e os itens de lá e o Real refeito a cada rodada completa. As funções são PURAS. */
+// 'Janeiro/27' -> 'Dezembro/26' ('' fora do formato)
+function cadMesAnterior(P){
+  const ex = cadExercicio(P); if(!ex) return '';
+  const a = +ex.slice(0, 4), m = +ex.slice(4), nome = CAD_MESES[(m + 10) % 12].replace('MARCO', 'MARÇO');
+  return `${nome[0]}${nome.slice(1).toLowerCase()}/${String(m === 1 ? a - 1 : a).slice(2)}`;
+}
+// serve só o arquivo daquela gerência e do mês imediatamente anterior ao do payload no ar
+const cadAntValido = (P, gc, A) => !!(A && A.DATA && A.DATA[gc] && A.ANOMES &&
+  A.ANOMES === cadExercicio({MES_LABEL: cadMesAnterior(P)}));
+/* "Fechado oficialmente em dd/mm" com a data do Flash no config.js; senão "Prévia · Real atualizado em dd/mm às hh:mm",
+   a hora do bloco MAIS ANTIGO (um bloco que falhou fica com os números, e a hora, da rodada anterior). */
+function cadAntSituacao(A, oficiais){
+  const dm = iso => { const m = /^\d{4}-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/.exec(iso || ''); return m ? [`${m[2]}/${m[1]}`, m[3]] : null; };
+  const of = dm((oficiais || {})[A.ANOMES]);
+  if(of) return {fechado: true, texto: `Fechado oficialmente em ${of[0]}`};
+  const h = dm(Object.values(A.ATUALIZADO || {}).filter(Boolean).sort()[0]);
+  return {fechado: false, texto: 'Prévia' + (h ? ` · Real atualizado em ${h[0]}${h[1] ? ' às ' + h[1] : ''}` : '')};
+}
+
 /* Por que o "Caderno das rotas" pode estar desligado: no fechamento do mês o caderno do vendedor não existe (R-BO-09). Em
    dia não útil ele sai (pedido do Fernandes, 18/12/2026: no sábado os gerentes olham o fechamento da sexta). '' = ligado. */
 function cadImpRotasMotivo(P){
@@ -746,7 +772,7 @@ const CAD = (()=>{
   const LEG_SIT = [['atras', 'tendência/ritmo abaixo de 100%; na linha, o % em fundo preto marca a unidade atrás'],
                    ['ritmo', '100% ou mais']];
   const LOGOS = CAD_LOGOS;
-  let ST = null;        // {gc, nivel:'gc'|'sv'|'cv', sv, rota, dia:'Hoje'|'Seg'..'Sex'}
+  let ST = null;        // {gc, nivel:'gc'|'sv'|'cv', sv, rota, dia:'Hoje'|'Seg'..'Sex', ant: no fechamento do mês anterior}
   let ligado = false, ocupado = false;
 
   const $$ = id => document.getElementById(id);
@@ -761,10 +787,13 @@ const CAD = (()=>{
   /* supervisões com FOLHA PRÓPRIA no Caderno: as do payload, menos a das rotas ocultas das EV* e menos a que só
      tem rotas Neutraliza (R-BO-12; essa continua na folha da gerência como a linha "Neutraliza · <rotas>").
      É a mesma lista que o cadernoCompleto percorre, pela mesma função pura: a regra não é duplicada aqui. */
-  const svsCad = gc => cadSvsComFolha(P, gc);
+  const svsCad = gc => cadSvsComFolha(antOk() ? PD() : P, gc);
   const primeiraCad = () => gcsCad().find(g => DATA[g]) || gcsCad()[0] || '';
   function ajusta(){
     if(!ST) return;
+    // fechamento do mês anterior: só folhas de GC e SV, sem dia de visita; no fechamento o Caderno já é o mês que passou
+    if(P.FECHAMENTO) ST.ant = false;
+    if(ST.ant){ if(ST.nivel === 'cv') ST.nivel = 'sv'; ST.dia = CAD_HOJE; }
     if(!gcsCad().includes(ST.gc) || !DATA[ST.gc]) ST.gc = primeiraCad();
     const svs = svsCad(ST.gc);
     if((ST.nivel === 'sv' || ST.nivel === 'cv') && !svs.includes(ST.sv)) ST.sv = svs[0] || '';
@@ -789,14 +818,55 @@ const CAD = (()=>{
       .then(() => { if(ARQ[gc] === novo && ativo() && ST.gc === gc) aoChegar(); });
     return novo;
   }
+  /* ---------- fechamento do mês anterior: o arquivo da gerência, baixado no clique e de novo a cada payload novo ---------- */
+  let ANT = {};         // gc -> {versao, estado, dados}
+  const TXT_ANT = {carregando: 'Carregando o fechamento do mês anterior…',
+    erro: 'O fechamento do mês anterior não está disponível nesta atualização. Tente de novo depois da próxima.'};
+  function arqAnt(){
+    const gc = ST.gc, a = ANT[gc];
+    if(a && a.versao === P) return a;
+    // enquanto o arquivo novo não chega, o de antes continua na tela (se ainda for o do mês anterior)
+    const velho = a && a.estado === 'ok' && cadAntValido(P, gc, a.dados) ? a.dados : null;
+    const novo = ANT[gc] = {versao: P, estado: velho ? 'ok' : 'carregando', dados: velho};
+    buscaJson(CONFIG.GC_DIR + `ant_${gc}.json`).then(A => {
+      if(!cadAntValido(novo.versao, gc, A)) throw new Error('outro mês');
+      cadAplicaVigencia(A);
+      novo.dados = {...A, SITUACAO_MES: cadAntSituacao(A, CONFIG.FLASH_FECHAMENTO_OFICIAL).texto};
+      novo.estado = 'ok';
+    }).catch(() => { if(!velho) novo.estado = 'erro'; })
+      .then(() => { if(ANT[gc] === novo && ativo() && ST.ant && ST.gc === gc){ ajusta(); aoChegar(); } });
+    return novo;
+  }
+  const antOk = () => !!ST && ST.ant && arqAnt().estado === 'ok';
+  const semAnt = () => !!ST && ST.ant && !antOk();
+  const semDados = () => semAnt() || semDia();                    // nada a desenhar nem a exportar agora
+  const txtSem = () => ST.ant ? TXT_ANT[arqAnt().estado] : TXT_DIA.erro;
+  function pintaAnt(){
+    const b = $$('cadAnt'); if(!b) return;
+    const mes = cadMesAnterior(P);
+    b.textContent = `Fechamento de ${mes}`; $$('cadCampoAnt').hidden = !mes || !ST.gc;
+    b.disabled = !!P.FECHAMENTO; b.setAttribute('aria-pressed', String(!!ST.ant));
+    b.title = P.FECHAMENTO ? `O Caderno já está mostrando o fechamento de ${P.MES_LABEL}`
+      : ST.ant ? `Voltar para ${P.MES_LABEL}` : `Ver o caderno de ${mes}, com os itens e as metas daquele mês e o Real atualizado`;
+    $$('cadAviso').classList.toggle('cadAvisoAnt', !!ST.ant);
+    const cv = $$('cadNivel').querySelector('option[value="cv"]'); if(cv) cv.disabled = !!ST.ant;
+  }
+  // a parte do nome do arquivo e do título do PDF que diz de quando ele é
+  const dataArq = () => ST.ant ? `Fechamento_${PD().ANOMES}` : RT.diaArq();
+  function tituloArq(gc){
+    if(ST.ant) return `Caderno de Vendas · ${gc} · fechamento de ${PD().MES_LABEL} · ${PD().SITUACAO_MES}`;
+    const curta = curtaDe(P.DATA_ONTEM);
+    return `Caderno de Vendas · ${gc} · dia útil ${P.DIA_ONTEM}/${P.TOTAL_DIAS_UTEIS}` + (curta ? ' · dados até ' + curta : '');
+  }
   function aoChegar(){
-    if(novoDia().estado === 'erro'){ const el = $$('cadMsg'); if(el) el.textContent = TXT_DIA.erro; }
+    if(ST.ant){ const el = $$('cadMsg'); if(el && semAnt()) el.textContent = txtSem(); }
+    else if(novoDia().estado === 'erro'){ const el = $$('cadMsg'); if(el) el.textContent = TXT_DIA.erro; }
     const c = $$('cad'); if(c && !c.hidden) repinta();
   }
   const ehHoje = () => !ST || ST.dia === CAD_HOJE;
   const novoDia = () => ehHoje() ? {estado: 'ok', dados: null} : arqDia();
   // o payload que o Caderno desenha e exporta: o próprio no "Hoje", ou a cópia do dia de visita
-  const PD = () => ehHoje() ? P : copiaDoDia(ST.dia);
+  const PD = () => antOk() ? arqAnt().dados : ehHoje() ? P : copiaDoDia(ST.dia);
   function copiaDoDia(dia){
     const a = arqDia();
     if(!_doDia || _doDia.P !== P || _doDia.D !== a.dados || _doDia.gc !== ST.gc || _doDia.dia !== dia)
@@ -806,7 +876,7 @@ const CAD = (()=>{
   /* O payload do caderno do VENDEDOR (tela e "Caderno das rotas"). Em dia não útil a CADERNO_CLIENTES
      não existe no payload: o "Hoje" usa o dia de HOJE do arquivo (CAD_HJ: os clientes com visita hoje, sem meta do
      dia: ela não existe em dia não útil) ou, sem ele, a agenda do payload (cadPayloadDaAgenda). Nunca a carteira da próxima visita (19/12/2026). As folhas de GC e SV seguem o PD(). */
-  const hojeNaoUtil = () => temVendedor() && ehHoje() && cadDiaNaoUtil(P);
+  const hojeNaoUtil = () => !ST.ant && temVendedor() && ehHoje() && cadDiaNaoUtil(P);
   function VP(){
     if(!hojeNaoUtil()) return PD();
     const a = arqDia();
@@ -816,7 +886,7 @@ const CAD = (()=>{
     return _agenda.v;
   }
   const esperaVP = () => hojeNaoUtil() && arqDia().estado === 'carregando';
-  const semDia = () => !ehHoje() && !PD().CADERNO_CLIENTES;      // carregando ou indisponível: nada a exportar
+  const semDia = () => !ST.ant && !ehHoje() && !PD().CADERNO_CLIENTES;      // carregando ou indisponível: nada a exportar
   function pintaDia(){
     const s = $$('cadDia'); if(!s) return;
     const D = (ARQ[ST.gc] && ARQ[ST.gc].versao === P && ARQ[ST.gc].estado === 'ok') ? ARQ[ST.gc].dados : null;
@@ -829,8 +899,8 @@ const CAD = (()=>{
         ' · sem dia útil até o fim do mês' : ''}</option>`; }).join('');
     if(s.dataset.html !== html){ s.innerHTML = html; s.dataset.html = html; }
     if(P.FECHAMENTO) ST.dia = CAD_HOJE;              // no fechamento do mês não há meta do dia nem carteira (R-MES-08)
-    s.value = ST.dia; s.disabled = !!P.FECHAMENTO;
-    s.title = P.FECHAMENTO ? 'Indisponível no fechamento do mês' : 'Dia de visita dos clientes e data da meta do dia, na tela e na exportação';
+    s.value = ST.dia; s.disabled = !!P.FECHAMENTO || !!ST.ant;
+    s.title = s.disabled ? 'Indisponível no fechamento do mês' : 'Dia de visita dos clientes e data da meta do dia, na tela e na exportação';
   }
 
   /* ---------- desenho ---------- */
@@ -853,6 +923,8 @@ const CAD = (()=>{
         <select id="cadRota"></select></div>
       <div class="boCampo" id="cadCampoDia"><label class="boRot" for="cadDia">Dia de visita</label>
         <select id="cadDia"></select></div>` : ''}
+      <div class="boCampo" id="cadCampoAnt"><span class="boRot">Mês anterior</span>
+        <button id="cadAnt" class="boBtn cadAntB" type="button" aria-pressed="false"></button></div>
       <div class="cadAcoes"><button id="cadImpGcSv" class="boBtn boPri" type="button" aria-haspopup="dialog">${
         esc(IMP.gcsv.botao)}</button>${temVendedor() ? `<button id="cadImpRotas" class="boBtn boPri" type="button" ` +
         `aria-haspopup="dialog">${esc(IMP.rotas.botao)}</button>` : ''}<button id="cadPdf" class="boBtn boPri" type="button">${esc(TXT.botao)}</button>${
@@ -877,6 +949,7 @@ const CAD = (()=>{
     $$('cadGc').onchange = ev => { ST = {...ST, gc: ev.target.value}; ajusta(); repinta(); };
     $$('cadNivel').onchange = ev => { ST = {...ST, nivel: ev.target.value}; ajusta(); repinta(); };
     $$('cadSv').onchange = ev => { ST = {...ST, sv: ev.target.value}; ajusta(); repinta(); };
+    $$('cadAnt').onclick = () => { ST = {...ST, ant: !ST.ant}; ajusta(); repinta(); };
     $$('cadPdf').onclick = () => exporta();     // sem o MouseEvent como 1º argumento
     if($$('cadRota')) $$('cadRota').onchange = ev => { ST = {...ST, rota: ev.target.value}; repinta(); };
     if($$('cadDia')) $$('cadDia').onchange = ev => { ST = {...ST, dia: ev.target.value}; repinta(); };
@@ -1042,8 +1115,8 @@ const CAD = (()=>{
   async function exporta(){
     if(ocupado || !ativo() || !P) return;
     const b = btnPdf(); if(!b) return;
-    if(semDia()){ avisa('Dia indisponível', TXT_DIA.erro); return; }
-    const gc = ST.gc, folhas = cadernoCompleto(PD(), gc);
+    if(semDados()){ avisa(ST.ant ? 'Mês indisponível' : 'Dia indisponível', txtSem()); return; }
+    const gc = ST.gc, folhas = cadernoCompleto(PD(), gc), titulo = tituloArq(gc), dataNome = dataArq();
     if(!folhas.length){ avisa(TXT.vazio); return; }
     const pags = paginasDoCaderno(folhas).pags, n = pags.length;
     if(n > CONFIRMA && !confirm(`Exportar ${n} páginas?`)) return;
@@ -1073,11 +1146,9 @@ const CAD = (()=>{
       }
       palco.remove(); palco = null;
       // título do PDF (aba do leitor): o dia útil do payload e, com DATA_ONTEM, até quando vão os dados reais
-      const curta = curtaDe(P.DATA_ONTEM);
-      pdf.setProperties({title: `Caderno de Vendas · ${gc} · dia útil ${P.DIA_ONTEM}/${P.TOTAL_DIAS_UTEIS}` +
-        (curta ? ' · dados até ' + curta : ''), author: 'Comercial Bandeirantes'});
+      pdf.setProperties({title: titulo, author: 'Comercial Bandeirantes'});
       // o nome leva a data do PAYLOAD (RT.diaArq: DATA_ONTEM, o último dia útil fechado), nunca a do relógio (R-RIT-02)
-      const nomeArq = `Caderno_Vendas_${gc.replace(/[^\w.+-]+/g, '_')}_${RT.diaArq()}.pdf`;
+      const nomeArq = `Caderno_Vendas_${gc.replace(/[^\w.+-]+/g, '_')}_${dataNome}.pdf`;
       if(await RS.salvaPdf(pdf.output('blob'), nomeArq) === 'salvo'){
         msg = 'PDF salvo'; longa = 'PDF salvo: ' + nomeArq;
       }
@@ -1113,10 +1184,10 @@ const CAD = (()=>{
   const btnImp = t => $$(t === 'rotas' ? 'cadImpRotas' : 'cadImpGcSv');
   function pintaImp(){
     const a = $$('cadImpGcSv'), b = $$('cadImpRotas');
-    if(a && !a.hasAttribute('aria-busy')){ a.hidden = !ST.gc; a.disabled = semDia(); a.textContent = IMP.gcsv.botao;
-      a.title = semDia() ? TXT_DIA.erro : IMP.gcsv.dica; }
+    if(a && !a.hasAttribute('aria-busy')){ a.hidden = !ST.gc; a.disabled = semDados(); a.textContent = IMP.gcsv.botao;
+      a.title = semDados() ? txtSem() : IMP.gcsv.dica; }
     if(b && !b.hasAttribute('aria-busy')){
-      const mot = esperaVP() ? TXT_DIA.carregando : cadImpRotasMotivo(VP());
+      const mot = ST.ant ? 'O caderno do vendedor não existe no fechamento do mês (R-BO-09)' : esperaVP() ? TXT_DIA.carregando : cadImpRotasMotivo(VP());
       b.hidden = !ST.gc; b.textContent = IMP.rotas.botao; b.disabled = !!mot; b.title = mot || IMP.rotas.dica;
     }
   }
@@ -1196,14 +1267,16 @@ const CAD = (()=>{
   }
   function abreSel(tipo){
     if(!ativo() || !P || !ST || !ST.gc || ocupado || (typeof CV !== 'undefined' && CV.ocupado && CV.ocupado())) return;
-    if(semDia() || (tipo === 'rotas' && (!temVendedor() || esperaVP() || cadImpRotasMotivo(VP())))) return;
+    if(semDados() || (tipo === 'rotas' && (ST.ant || !temVendedor() || esperaVP() || cadImpRotasMotivo(VP())))) return;
     const I = imp(tipo), el = caixaSel(), T = IMP[tipo], pd = tipo === 'rotas' ? VP() : PD();
     // a data do arquivo é a da carteira que abriu a caixa (o seletor de dia fica atrás dela)
     if(tipo === 'rotas') I.data = CV.diaArq(pd);
+    else{ I.titulo = tituloArq(ST.gc); I.data = dataArq(); }
+    if(ST.ant) I.mes = 'fechamento de ' + pd.MES_LABEL;
     if(pd.CAD_DIA) I.dia = `${pd.DIA_SEMANA}, ${cadDataBR(pd.CAD_DATA)}`;
     SEL = {imp: I, marcados: new Set(I.grupos.flatMap(g => g.itens.map(it => it.id))), volta: btnImp(tipo)};
     el.dataset.tipo = tipo;
-    $$('cadSelTit').textContent = `${T.tit} · GC.${ST.gc}${I.dia ? ' · ' + I.dia : ''}`;
+    $$('cadSelTit').textContent = `${T.tit} · GC.${ST.gc}${I.dia ? ' · ' + I.dia : ''}${I.mes ? ' · ' + I.mes : ''}`;
     $$('cadSelNota').textContent = T.nota;
     $$('cadSelLista').innerHTML = listaSel(I);
     $$('cadSelLista').scrollTop = 0;
@@ -1330,10 +1403,8 @@ const CAD = (()=>{
         titulo = `Caderno do Vendedor · ${gc} · dia útil ${P.DIA_ONTEM}/${P.TOTAL_DIAS_UTEIS}${I.dia ? ' · visita de ' + I.dia : ''}`;
         nomeArq = `Caderno_Vendedor_${gc.replace(/[^\w.+-]+/g, '_')}_${I.data}${T.arq}.pdf`;
       }else{
-        const curta = curtaDe(P.DATA_ONTEM);
-        titulo = `Caderno de Vendas · ${gc} · dia útil ${P.DIA_ONTEM}/${P.TOTAL_DIAS_UTEIS}` +
-          (curta ? ' · dados até ' + curta : '');
-        nomeArq = `Caderno_Vendas_${gc.replace(/[^\w.+-]+/g, '_')}_${RT.diaArq()}${T.arq}.pdf`;
+        titulo = I.titulo;
+        nomeArq = `Caderno_Vendas_${gc.replace(/[^\w.+-]+/g, '_')}_${I.data}${T.arq}.pdf`;
       }
       pdf.setProperties({title: titulo, author: 'Comercial Bandeirantes'});
       const blob = pdf.output('blob');
@@ -1356,24 +1427,26 @@ const CAD = (()=>{
     if(!caixa()) return;
     liga();
     ajusta();
+    pintaAnt();
     VP();                               // dispara a carga do arquivo do dia, se ainda não veio
     pintaFiltros();
     pintaDia();
     pintaBotao();
     pintaImp();
     $$('cad').hidden = false;
-    if(semDia()) return pintaSemDia();
+    if(semDados()) return pintaSemDia();
     if(ST.nivel === 'cv' && temVendedor()){ renderVendedor(); return; }
     const m = montaCaderno(PD(), escopoCaderno());
     $$('cadAviso').textContent = m.unidades.length
       ? `Relatório matinal: só os dados do payload (sem os pedidos de hoje). ${m.unidades.length} ` +
         (m.nivel === 'gc' ? (m.unidades.length > 1 ? 'supervisões' : 'supervisão') : (m.unidades.length > 1 ? 'rotas' : 'rota')) +
-        ` · ${P.MES_LABEL} · dia útil ${P.DIA_ONTEM}/${P.TOTAL_DIAS_UTEIS}${txtVisita()}`
+        (ST.ant ? ` · Fechamento de ${PD().MES_LABEL} · ${PD().SITUACAO_MES}`
+          : ` · ${P.MES_LABEL} · dia útil ${P.DIA_ONTEM}/${P.TOTAL_DIAS_UTEIS}${txtVisita()}`)
       : 'Nada neste filtro.';
     $$('cadFolhas').innerHTML = m.folhas.map(f => folhaHtml(f)).join('');
   }
   function pintaSemDia(){
-    $$('cadAviso').textContent = TXT_DIA[novoDia().estado === 'carregando' ? 'carregando' : 'erro'];
+    $$('cadAviso').textContent = ST.ant ? txtSem() : TXT_DIA[novoDia().estado === 'carregando' ? 'carregando' : 'erro'];
     $$('cadFolhas').innerHTML = '';
   }
   // " · visita de segunda-feira, 21/12/2026" no aviso de cima (nada no "Hoje")
@@ -1400,7 +1473,7 @@ const CAD = (()=>{
   /* Ao entrar no Back Office a caixa já é criada (escondida): assim o #cad existe desde o começo, mesmo antes de
      alguém abrir a aba. Padrão: a 1ª gerência com dados, aberta por supervisão. */
   function entra(a){
-    ST = {gc: primeiraCad(), nivel: 'gc', sv: '', rota: '', dia: CAD_HOJE};   // SEMPRE abre no "Hoje"
+    ST = {gc: primeiraCad(), nivel: 'gc', sv: '', rota: '', dia: CAD_HOJE, ant: false};   // SEMPRE abre no "Hoje" do mês atual
     ajusta();
     if(caixa()) liga();
   }
