@@ -576,6 +576,8 @@ CADERNO_CLIENTES_LIMITE_S = 90
 # DEPOIS de o payload estar gravado
 COL_DIA_VISITA_VENDA = "DIA_VIS_Clien"
 CADERNO_DIAS_LIMITE_S = 90
+# fechamento do mês anterior no Caderno (caderno_anterior.py, arquivos gc/ant_<GC>.json): também depois de tudo gravado
+CADERNO_ANTERIOR_LIMITE_S = 90
 
 # Rotas Neutraliza e virtuais: listas POR ROTA (valem em qualquer gerência, inclusive na AT, e independem da
 # supervisão). ÚNICA fonte: vão para o payload (NEUTRALIZA_ROTAS, VIRTUAIS_ROTAS) e o front lê de lá.

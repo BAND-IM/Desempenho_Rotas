@@ -121,32 +121,32 @@ function cadNomeCurto(s){
   const p = n.split(/\s+/);
   return NUCLEO.titulo(p.length > 1 ? p[0] + ' ' + p[p.length - 1] : p[0]);
 }
-const cadCvPlanilha = () => typeof CAD_PLANILHA_CV !== 'undefined' && CAD_PLANILHA_CV ? CAD_PLANILHA_CV : null;
+const cadCvPlanilha = P => NUCLEO.planilha(P, true);     // a do MÊS do payload (caderno_vigencia.js)
 /* A rota tem página? Só pela planilha do vendedor: `escoposRota[rota].pagina === true` (mistas, segmentadas e as 12
    Cokenet; Neutraliza e virtuais não têm, decisão da Karen de 26/11). Rota fora da planilha = sem página. */
-function cadCvTemPagina(rota){
-  const PL = cadCvPlanilha(), e = PL && PL.escoposRota ? PL.escoposRota[rota] : null;
+function cadCvTemPagina(rota, P){
+  const PL = cadCvPlanilha(P), e = PL && PL.escoposRota ? PL.escoposRota[rota] : null;
   return !!(e && e.pagina === true);
 }
 // as rotas COM PÁGINA de uma supervisão, em ordem natural (as ocultas das EV* e as virtuais nunca)
 const cadCvRotas = (P, gc, sv) => cadRotasSv(P, gc, sv)
-  .filter(r => cadCvTemPagina(r) && !NUCLEO.ehVirtual(P, r)).sort(NUCLEO.ordemNatural);
+  .filter(r => cadCvTemPagina(r, P) && !NUCLEO.ehVirtual(P, r)).sort(NUCLEO.ordemNatural);
 /* Segmento da folha: o da rota na planilha do vendedor; `null` (as Cokenet) = o da supervisão no CAD_PLANILHA.escopos
    e, se também for null, o da gerência — a MESMA premissa do Caderno da SV (cadSegmento). */
-function cadCvSegmento(gc, sv, rota){
-  const PL = cadCvPlanilha(), e = PL && PL.escoposRota ? PL.escoposRota[rota] : null;
-  return (e && e.segmento) || cadSegmento(gc, sv);
+function cadCvSegmento(gc, sv, rota, P){
+  const PL = cadCvPlanilha(P), e = PL && PL.escoposRota ? PL.escoposRota[rota] : null;
+  return (e && e.segmento) || cadSegmento(gc, sv, P);
 }
 /* Os itens da folha do vendedor: as linhas de cargo CONSULTOR da planilha do vendedor MAIS as de cargo TODOS do
    CAD_PLANILHA (valem para todos os níveis), filtradas pelo segmento da rota, pela MESMA regra dos cartões do Caderno
    (cadCartoesDe: um item por par fonte+chave, todos os programas como selos, macros na frente, depois a ordem dos
    programas). Venda Zero (tipo REVERSÃO) não entra (R-BO-12 f): só VOLUME, FATURAMENTO e COBERTURA viram item. */
-function cadCvItens(gc, sv, rota, macros){
-  const CV = cadCvPlanilha(), PL = typeof CAD_PLANILHA !== 'undefined' ? CAD_PLANILHA : null;
+function cadCvItens(gc, sv, rota, macros, P){
+  const CV = cadCvPlanilha(P), PL = NUCLEO.planilha(P);
   if(!CV || !PL || !Array.isArray(CV.itens) || !Array.isArray(PL.itens) || !Array.isArray(PL.ordemProgramas)) return null;
   const linhas = [...CV.itens.filter(l => l.cargo === 'CONSULTOR'), ...PL.itens.filter(l => l.cargo === 'TODOS')];
   // o ICS GC segue o segmento da GERÊNCIA (CAD_PROG_SEG_GC, a mesma regra das folhas de GC e SV); o resto, o da rota
-  return cadCartoesDe(linhas, () => true, cadCvSegmento(gc, sv, rota), macros, PL.ordemProgramas, cadSegmento(gc));
+  return cadCartoesDe(linhas, () => true, cadCvSegmento(gc, sv, rota, P), macros, PL.ordemProgramas, cadSegmento(gc, P));
 }
 // 'AAAA-MM-DD' -> 'dd/mm/aaaa' (vazio fora do formato)
 const cadCvDataBR = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
@@ -157,7 +157,7 @@ function montaCadernoVendedor(P, escopo){
   const e = escopo || {};
   const lista = Array.isArray(e.rotas) ? e.rotas : [{gc: e.gc, sv: e.sv, rota: e.rota}];
   const memo = new Map();       // uma folha da supervisão por (sv, segmento): as rotas da mesma SV reaproveitam
-  const rotas = lista.filter(x => x && x.rota && cadCvTemPagina(x.rota)).map(x => cadCvRota(P, x, memo));
+  const rotas = lista.filter(x => x && x.rota && cadCvTemPagina(x.rota, P)).map(x => cadCvRota(P, x, memo));
   return {escopo: e, rotas, folhas: rotas.flatMap(r => r.folhas)};
 }
 
@@ -165,9 +165,9 @@ function cadCvRota(P, alvo, memo){
   const N = NUCLEO, {gc, sv, rota} = alvo;
   const D = (P && P.DATA) || {}, nodo = ((D[gc] || {})[sv] || {})[rota] || {};
   const T = P.TOTAL_DIAS_UTEIS, fech = !!P.FECHAMENTO, G = P.GROUPS || {};
-  const its = cadCvItens(gc, sv, rota, G.VOLUME || []);
+  const its = cadCvItens(gc, sv, rota, G.VOLUME || [], P);
   const REV = typeof CAD_REV !== 'undefined' ? CAD_REV : 'VENDAZERO';
-  const seg = its ? its.segmento : cadCvSegmento(gc, sv, rota);
+  const seg = its ? its.segmento : cadCvSegmento(gc, sv, rota, P);
   const tipoDe = new Map();                       // fonte|chave -> VOLUME / FATURAMENTO / COBERTURA
   if(its) for(const c of [...its.vol, ...its.cob]) tipoDe.set(c.fonte + '|' + c.chave, c.tipo);
   tipoDe.set('ind|' + REV, 'REVERSAO');
@@ -322,7 +322,7 @@ function cadCvRota(P, alvo, memo){
   const altura = Math.max(CAD_CV.alt, Math.ceil(CAD_CV.alt + Math.max(altPlacar, altCarteira) - CAD_CV.corpo));
 
   /* ---- cabeçalho e rodapé ---- */
-  const tipoPlan = ((cadCvPlanilha() || {}).escoposRota || {})[rota] || {};
+  const tipoPlan = ((cadCvPlanilha(P) || {}).escoposRota || {})[rota] || {};
   const dataCart = CC && CC.DATA ? cadCvDataBR(CC.DATA) : '';
   const cab = {rota, segmento: seg || '', tipoRota: tipoPlan.tipo || '',
     visita: P.CAD_DIA && P.CAD_DIA !== CAD_HJ ? (P.DIA_SEMANA || '').toLowerCase() : '',   // dia de visita escolhido ('' = hoje)

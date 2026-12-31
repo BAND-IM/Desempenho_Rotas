@@ -108,5 +108,14 @@ const NUCLEO = (()=>{
     return out;
   }
 
-  return {agrega, metaDiaCobertura, mesAnterior, ehVirtual, ehEventual, INVERTIDOS, titulo, ordemNatural};
+  /* A planilha de segmentação que vale no mês do payload (caderno_vigencia.js): a de GC/SV ou, com `cv`, a do vendedor.
+     Sem vigência para o mês (ou sem o arquivo dela) = a de caderno_planilha.js / caderno_planilha_cv.js; null sem elas. */
+  function planilha(P, cv){
+    const v = typeof cadVigencia==='function' ? cadVigencia(P) : null;
+    if(v) return (cv ? v.cv : v.planilha) || null;
+    return cv ? (typeof CAD_PLANILHA_CV!=='undefined' && CAD_PLANILHA_CV || null)
+      : (typeof CAD_PLANILHA!=='undefined' && CAD_PLANILHA || null);
+  }
+
+  return {planilha, agrega, metaDiaCobertura, mesAnterior, ehVirtual, ehEventual, INVERTIDOS, titulo, ordemNatural};
 })();

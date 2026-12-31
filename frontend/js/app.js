@@ -1819,12 +1819,13 @@ const NOTA_PB = 'Lista só dos clientes de hoje (a compra por cliente dos itens 
 let _rlCob = [];
 // itens de cobertura da Prêmia Band para o consultor da rota: [{fonte, chave}] (sem a planilha: nenhum)
 function itensPremiaRota(r){
-  if(typeof CAD_PLANILHA_CV==='undefined' || !CAD_PLANILHA_CV || !Array.isArray(CAD_PLANILHA_CV.itens)) return [];
-  const ix = ROTA_IDX[r] || [], e = (CAD_PLANILHA_CV.escoposRota || {})[r];
-  const seg = (e && e.segmento) || (typeof cadSegmento==='function' ? cadSegmento(ix[0], ix[1]) : null);
-  const todos = typeof CAD_PLANILHA!=='undefined' && CAD_PLANILHA && Array.isArray(CAD_PLANILHA.itens) ? CAD_PLANILHA.itens.filter(l => l.cargo==='TODOS') : [];
+  const CVP = NUCLEO.planilha(P, true), PLP = NUCLEO.planilha(P);
+  if(!CVP || !Array.isArray(CVP.itens)) return [];
+  const ix = ROTA_IDX[r] || [], e = (CVP.escoposRota || {})[r];
+  const seg = (e && e.segmento) || (typeof cadSegmento==='function' ? cadSegmento(ix[0], ix[1], P) : null);
+  const todos = PLP && Array.isArray(PLP.itens) ? PLP.itens.filter(l => l.cargo==='TODOS') : [];
   const out = [];
-  for(const l of [...CAD_PLANILHA_CV.itens.filter(l => l.cargo==='CONSULTOR'), ...todos]){
+  for(const l of [...CVP.itens.filter(l => l.cargo==='CONSULTOR'), ...todos]){
     if(l.programa!=='PREMIA BAND' || l.tipo!=='COBERTURA' || (l.segmento!==seg && l.segmento!=='TODOS')) continue;
     if(!out.some(x => x.fonte===l.fonte && x.chave===l.chave)) out.push({fonte:l.fonte, chave:l.chave});
   }
@@ -3160,9 +3161,15 @@ const TIPOS_SEG = ['COBERTURA', 'VOLUME', 'FATURAMENTO'];
 /* equivalências da planilha por programa (só fonte 'ind'): a linha EISENBAHN do bloco Todos a Bordo é o Eisenbahn 600ml
    (decisão da Karen, 09/12/2026), o card INC EISENBAHN 600ML que a aba já tem: nada de 6º card */
 const EQUIV_PROG = {'TODOS A BORDO': {'EISENBAHN':'INC EISENBAHN 600ML'}};
-const plSeg = () => typeof CAD_PLANILHA!=='undefined' && CAD_PLANILHA && CAD_PLANILHA.escopos && Array.isArray(CAD_PLANILHA.itens)
-  ? CAD_PLANILHA : null;
-const plSegCv = () => typeof CAD_PLANILHA_CV!=='undefined' && CAD_PLANILHA_CV && Array.isArray(CAD_PLANILHA_CV.itens) ? CAD_PLANILHA_CV : null;
+// as planilhas do MÊS do payload (caderno_vigencia.js); chamadas centenas de vezes por desenho, então memoizadas por P
+let _plP = null, _plGs = null, _plCv = null;
+function plDoMes(){
+  if(_plP===P) return;
+  const g = NUCLEO.planilha(P), c = NUCLEO.planilha(P, true);
+  _plP = P; _plGs = g && g.escopos && Array.isArray(g.itens) ? g : null; _plCv = c && Array.isArray(c.itens) ? c : null;
+}
+const plSeg = () => { plDoMes(); return _plGs; };
+const plSegCv = () => { plDoMes(); return _plCv; };
 const segEsc = u => ((plSeg() || {}).escopos || {})[u] || null;
 // a planilha tem segmentos de gerência/supervisão (escopos vazio = sem segmento: as abas de antes)
 const temEscopos = () => !!plSeg() && Object.keys(plSeg().escopos).length > 0;
@@ -3200,7 +3207,9 @@ const ITENS_GC_ABA = Object.freeze({
 // os itens próprios da gerência na aba, no formato do itensProg (null = a unidade segue a planilha)
 function itensGcAba(a, u){
   const gs = (u && !u.sv && !u.rota && u.gcs) || [];
-  const its = gs.length===1 ? ((ITENS_GC_ABA[gs[0]] || {})[a] || null) : null;
+  // a tabela daqui é da lista de hoje; uma lista nova (caderno_vigencia.js) traz a dela em itensGc
+  const vig = typeof cadVigencia==='function' ? cadVigencia(P) : null, tab = vig ? vig.itensGc || {} : ITENS_GC_ABA;
+  const its = gs.length===1 ? ((tab[gs[0]] || {})[a] || null) : null;
   return its ? its.map(l => ({key: l.fonte==='ind' ? l.chave : `PB ${l.fonte} ${l.chave}`, fonte:l.fonte, chave:l.chave,
     tipo:l.tipo, item:l.item, segs:null})) : null;
 }

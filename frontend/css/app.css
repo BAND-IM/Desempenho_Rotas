@@ -1888,6 +1888,11 @@ body.cadSelAberto{overflow:hidden}
 .cadSelVazio{margin:8px 0;font-size:var(--fs-legenda)}
 .cadAcoes .boBtn[aria-disabled="true"]{cursor:default;opacity:.55}
 .cadImprime{position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden}
+/* fechamento do mês anterior: o botão ligado e o aviso de cima dizem que a tela não é a do mês atual */
+.cadFiltros .cadAntB{white-space:nowrap}
+.cadFiltros .cadAntB:disabled{cursor:default;opacity:.55}
+.cadFiltros .cadAntB[aria-pressed="true"]{background:var(--carvao);border-color:var(--carvao);color:#fff}
+.cadAviso.cadAvisoAnt{color:var(--txt);font-weight:700}
 /* fim do Caderno de Vendas */
 
 /* Back Office para staff */

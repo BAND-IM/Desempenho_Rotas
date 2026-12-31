@@ -104,7 +104,7 @@ function montaRitmo(P, escopo){
   /* a gerência tem item de cobertura do ICS GC (os COB) no segmento dela, pela planilha de segmentação (KO, 09/12/2026;
      a mesma regra dos cards do ICS GC no painel: o segmento da GERÊNCIA): a AT (SEGMENTADA) não tem. Sem a planilha ou sem
      segmento, tem (como antes). A planilha é constante de dados (caderno_planilha.js), não DOM nem online. */
-  const PL = typeof CAD_PLANILHA !== 'undefined' && CAD_PLANILHA && CAD_PLANILHA.escopos ? CAD_PLANILHA : null;
+  const _pl = NUCLEO.planilha(P), PL = _pl && _pl.escopos ? _pl : null;
   const icsDoGc = gc => { const s = PL && PL.escopos[gc];
     return !s || (PL.itens || []).some(l => l.programa==='ICS GC' && l.tipo==='COBERTURA' && l.segmento===s &&
       l.fonte==='ind' && COB.includes(l.chave)); };
