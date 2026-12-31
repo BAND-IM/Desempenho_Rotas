@@ -94,6 +94,9 @@ class Online:
     # rota -> pv -> volume de hoje nos agrupadores do Desempenho GDM (somado ao faturado no front)
     gdm_cliente: dict[str, dict[int, float]] = field(default_factory=dict)
     fechamento_mes: str | None = None
+    # rota -> indicador de cobertura -> pv com volume online de hoje e a medida de cobertura online VAZIA na fonte
+    # (o normal para quem já está coberto no mês; ver online.recompor)
+    sem_medida: dict[str, dict[str, set[int]]] = field(default_factory=dict)
     # online de hoje dos itens da planilha de segmentação (itens_online.Dados; None = sem a chave
     # `itensCaderno` nesta rodada). Consultas próprias, limite próprio: falhou ou demorou, fica None e o
     # online.json sai como sempre.

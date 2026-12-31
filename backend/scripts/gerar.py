@@ -46,7 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gerador import caderno_dias, caderno_itens, calendario, fechamentos, fontes, por_gerencia, saida, validacao  # noqa: E402
 from gerador.consulta import Consulta  # noqa: E402
-from gerador.online import do_publicado, manter_publicado, montar_online  # noqa: E402
+from gerador.online import do_publicado, manter_publicado, montar_online, recompor  # noqa: E402
 from gerador.payload import montar_payload, online_ks_tt  # noqa: E402
 from odata.config import PASTA_SAIDA, carregar_config  # noqa: E402
 from odata.log import configurar_log  # noqa: E402
@@ -172,8 +172,14 @@ def main() -> int:
     if recarga:
         erros, avisos = [], [recarga]
     else:
+        # cobertura online vazia na virada da carga do Datasphere: refeita com os dados desta rodada
+        try:
+            f.online, refeitos = recompor(f.online, base)
+        except Exception as erro:  # noqa: BLE001
+            refeitos = [f"a cobertura online não pôde ser conferida ({type(erro).__name__}: {erro}); segue como veio"]
         arquivos["online.json"] = montar_online(online_ks_tt(f.online, base, f.segmento_venda))
         erros, avisos = validacao.validar_online(arquivos["online.json"])
+        avisos = refeitos + avisos
     if payload is not None:
         arquivos["payload.json"] = payload
         anterior = None if args.rota else saida.ler(destino / "payload.json")

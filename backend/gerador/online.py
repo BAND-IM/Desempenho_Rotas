@@ -19,6 +19,10 @@ Formato lido pelo front (puxaOnline em frontend/js/app.js):
 Janela de recarga do Datasphere: em dia útil, das 07:00 às 18:45, uma consulta pode voltar sem nenhuma venda
 online (19/10/2026: 0 às 09:28 e 199 rotas às 10:13). Se o online.json publicado é do mesmo dia e tem dados,
 ele fica (manter_publicado) e o payload da rodada usa o online dele (do_publicado).
+
+Só a cobertura some (31/12/2026): na virada da carga de 5 em 5 min, a medida FX_COBERTURA_WF_ONLINE vem vazia numa
+gerência inteira (ou em parte das rotas), com o volume online normal. `recompor` refaz esses clientes com os dados da
+PRÓPRIA rodada; nada vem do online.json publicado.
 """
 from __future__ import annotations
 
@@ -33,6 +37,75 @@ from .tipos import Online
 log = logging.getLogger(__name__)
 
 JANELA_RECARGA = (time(7, 0), time(18, 45))
+
+
+# recompor: só age com pelo menos RECOMPOE_MIN pares cliente x item sem a medida E esta fração dos que deviam tê-la
+RECOMPOE_MIN = 5
+RECOMPOE_FRACAO = 0.2
+
+
+def _recompor(clientes: dict, pendentes: dict, cobertos: dict, gc_da_rota: dict[str, str],
+              fora: tuple = ()) -> tuple[dict, dict[str, tuple[int, int]]]:
+    """(clientes refeitos, {gerência: (pares recompostos, pares que a fonte trouxe)}). Não altera as entradas."""
+    faltam: dict[str, list] = {}
+    n: dict[str, list[int]] = {}
+    for r, gc in gc_da_rota.items():
+        ja = cobertos.get(r) or {}
+        por_ind, pend = clientes.get(r, {}), pendentes.get(r, {})
+        for k in set(por_ind) | set(pend):
+            do_mes = {int(x) for x in ja.get(k, [])}
+            vieram = por_ind.get(k, set())
+            novos = pend.get(k, set()) - do_mes - vieram
+            c = n.setdefault(gc, [0, 0])
+            if k not in fora:      # não entra na conta da detecção, mas é refeito junto
+                c[0] += len(novos)
+                c[1] += len(vieram - do_mes)
+            if novos:
+                faltam.setdefault(gc, []).append((r, k, novos))
+    out = {r: {k: set(v) for k, v in ks.items()} for r, ks in clientes.items()}
+    feitos = {}
+    for gc, (falta, veio) in sorted(n.items()):
+        if falta < RECOMPOE_MIN or falta < RECOMPOE_FRACAO * (falta + veio):
+            continue
+        for r, k, novos in faltam[gc]:
+            out.setdefault(r, {}).setdefault(k, set()).update(novos)
+        feitos[gc] = (falta, veio)
+    return out, feitos
+
+
+def recompor(o: Online, p: dict | None) -> tuple[Online, list[str]]:
+    """(online, avisos): refaz a cobertura online das gerências em que a medida da fonte veio vazia.
+
+    Na fonte, FX_COBERTURA_WF_ONLINE só vem vazia para o cliente que JÁ está coberto no mês (conferido em 31/12/2026:
+    1.096 de 1.097 pares cliente x item). Então par com volume online de hoje, sem a medida e fora do `COBERTOS` do
+    payload `p` = a medida sumiu, e o cliente volta como coberto online. Zero verdadeiro (sem pedido hoje, ou só de
+    clientes já cobertos) não tem par nenhum assim e continua zero.
+    No fechamento o online é do mês M e o COBERTOS é de M-1: não dá para saber, nada é refeito. O KS TT e as
+    chaves INC não contam na detecção (o COBERTOS só tem os 4 segmentos de um e as rotas com o item das outras), mas
+    são refeitos junto; os filtros de sempre (online_ks_tt) vêm depois.
+    """
+    if not p or p.get("FECHAMENTO") or o.fechamento_mes or not p.get("COBERTOS"):
+        return o, []
+    gc_da_rota = {r: gc for gc, svs in (p.get("DATA") or {}).items() for rotas in svs.values() for r in rotas}
+    avisos = []
+
+    def avisa(nome: str, feitos: dict) -> None:
+        if feitos:
+            avisos.append(f"{nome}: a medida de cobertura online veio vazia em " + ", ".join(
+                f"{gc} ({falta} pares cliente x item refeitos pelo volume online; {veio} vieram da fonte)"
+                for gc, (falta, veio) in feitos.items()))
+
+    clientes, feitos = _recompor(o.clientes, o.sem_medida, p["COBERTOS"], gc_da_rota,
+                                  ("KS TT", *M.INDICADORES_INCENTIVO))
+    avisa("Online das coberturas", feitos)
+    o = replace(o, clientes=clientes)
+    pend = getattr(o.itens, "sem_medida", None)
+    if pend and p.get("COBERTOS_CADERNO"):
+        itens, feitos = _recompor(o.itens.clientes, pend, p["COBERTOS_CADERNO"], gc_da_rota)
+        # o que não é dos itens com COBERTOS_CADERNO não tem pendente e sai como veio
+        avisa(M.CHAVE_ITENS_ONLINE, feitos)
+        o = replace(o, itens=replace(o.itens, clientes=itens))
+    return o, avisos
 
 
 def montar_online(o: Online) -> dict:

@@ -146,6 +146,8 @@ class Dados:
     faturamento: dict = field(default_factory=dict)     # rota -> faturamento online do B2B (R$)
     # rota SEGMENTADA -> pv -> item de volume -> volume online de hoje (sub-chave `volumeCliente`, 10/12/2026)
     volume_cliente: dict = field(default_factory=dict)
+    # rota -> item -> PVs com pedido hoje e a medida de cobertura vazia (Sprite Individual e B2B; online.recompor)
+    sem_medida: dict = field(default_factory=dict)
     com_faturamento: bool = True    # False = FX_VL_FATURAMENTO_WF_ONLINE fora do $metadata: a sub-chave sai
     com_b2b: bool = True            # False = ORIGEM_Pedido fora do $metadata: o B2B não entra em `clientes`
     # False = a segmentação das rotas não veio (consulta falhou): só o `volumeCliente` fica fora, com aviso
@@ -199,6 +201,26 @@ def agregar_b2b(linhas: list[dict], com_fat: bool) -> tuple[dict, dict]:
         if pv is not None and numero(l.get(CM.COB_ONLINE)) > 0:
             cob[r].add(pv)
     return dict(cob), dict(fat)
+
+
+def sem_medida(linhas: list[dict]) -> dict:
+    """{rota: {item: PVs}} com volume online hoje e a medida de cobertura online vazia.
+
+    Só os itens com a compra do mês por cliente no payload (`COBERTOS_CADERNO`): sem ela não dá para saber se o
+    vazio é o normal (cliente já coberto) ou a medida que sumiu na recarga do Datasphere.
+    O B2B fica fora: nele a medida também vem vazia numa rodada normal (31/12/2026: 29 de 76 clientes com pedido B2B
+    hoje e ainda não cobertos), então o vazio não prova nada e o item sai como a fonte mandou.
+    """
+    out: dict = defaultdict(lambda: defaultdict(set))
+    for l in linhas:
+        k = M.item_caderno_cobertura(l.get(CM.AGRUPADOR))
+        if (k == B2B or k not in M.ITENS_CADERNO_COBERTOS or numero(l.get(CM.COB_ONLINE)) > 0
+                or numero(l.get(CM.VOL_ONLINE)) <= 0):
+            continue
+        r, pv = fontes._rota(l.get(CM.ROTA)), inteiro(l.get(CM.CLIENTE))
+        if r and pv is not None:
+            out[r][k].add(pv)
+    return {r: dict(ks) for r, ks in out.items()}
 
 
 # ------------------------------------------------------------------ carga (thread daemon, limite próprio)
@@ -277,6 +299,7 @@ class Carga:
             cob_b2b, d.faturamento = agregar_b2b(r["b2b"], com_fat)
             for rota_b2b, pvs in cob_b2b.items():
                 d.clientes.setdefault(rota_b2b, {})[B2B] = pvs
+        d.sem_medida = sem_medida(r["itens"])
         log.info("%s: online de hoje em %d rotas (%d com volume de item, %d com cobertura); volume por "
                  "cliente em %d rota(s) segmentada(s) de %d, %d cliente(s).", CHAVE, len(d.rotas),
                  len(d.volume), len(d.clientes), len(d.volume_cliente), len(segmentadas),

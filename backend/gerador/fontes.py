@@ -238,6 +238,8 @@ def carregar_vendas(cons: Consulta, anomes: str, gcs_originais: list[str], rota:
                     ev_sem_gc[k_cob].add(pv)
         if k_cob and cob_on > 0:
             online.clientes.setdefault(r, {}).setdefault(k_cob, set()).add(pv)
+        elif k_cob and vol_on > 0:   # já coberto no mês, ou a medida sumiu na recarga (online.recompor decide)
+            online.sem_medida.setdefault(r, {}).setdefault(k_cob, set()).add(pv)
         if do_painel and (cob_on > 0 or cob_on_g > 0 or vol_on > 0):
             online.qualquer.setdefault(r, set()).add(pv)
         if vol_on and M.agrupador_gdm(ag):   # Desempenho GDM: online de hoje, só Refrigerantes (M.AGRUPADORES_GDM)
