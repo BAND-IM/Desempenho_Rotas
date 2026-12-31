@@ -4178,3 +4178,23 @@ Parte `TestConferirE22` prova varrendo os PVs e os nomes do payload no texto do 
   teste, comentário ou expressão regular).
   Quem confere é o teste-guarda da Parte AO (`node --test frontend/tests/front.test.js`, roda sem navegador): ele varre
   `frontend/js/` e `frontend/tests/` pelo hash e aponta só o arquivo e a linha. Ver "Senha da Diretoria".
+
+## Cobertura online vazia na recarga do Datasphere
+
+O Datasphere recarrega de 5 em 5 minutos. Uma rodada que consulta logo depois da virada pode receber a medida de
+cobertura online (`FX_COBERTURA_WF_ONLINE`) vazia numa gerência inteira, ou em parte das rotas dela, com o volume online
+normal. No painel, o online das coberturas daquela gerência aparecia zerado até a rodada seguinte. No histórico de 14 a
+31/12/2026, isso aconteceu em 15% das rodadas iniciadas até 50 segundos depois da virada e em 1% das demais.
+
+Na fonte, essa medida só é vazia de verdade para o cliente que já está coberto no mês. Então `online.recompor`, antes de
+gravar o `online.json`, procura clientes com volume online de hoje no item, sem a medida e fora do `COBERTOS` do mês, e os
+devolve como cobertos online:
+
+- usa só os dados da própria rodada, nunca o `online.json` publicado nem outro dia;
+- age por gerência, com pelo menos 5 pares cliente x item perdidos e 20% dos que deviam vir; o log diz a gerência e
+  quantos pares;
+- zero verdadeiro (sem pedido, ou só de clientes já cobertos) continua zero;
+- vale também para Sprite Individual e B2B da chave `itensCaderno`, pelo `COBERTOS_CADERNO`;
+- no fechamento do mês não age, porque o `COBERTOS` publicado é do mês anterior.
+
+Rodar o robô 2 minutos depois da virada (02, 12, 22, 32, 42, 52) evita quase todos os casos.
