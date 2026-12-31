@@ -753,6 +753,11 @@ metade do que já tinha, fica com os números de antes, com aviso no log.
   rodadas tiram a foto. Sem nenhuma rodada nesse período, a foto sai do payload que estava no ar na virada.
 - **Código no ar só depois da virada** = não há foto: `python scripts/foto_mes_anterior.py <payload.json do mês> --saida
   ../frontend/data`, com o payload tirado do histórico do git (o cabeçalho do script mostra como).
+- **A regra de cálculo de um item NÃO é congelada**, só os itens, as metas e a estrutura: se a regra de um item que já
+  existe mudar no gerador (agrupador, nº mínimo de SKUs em `M.REAL_ITEM_CADERNO`, segmentos do KS TT), o Real do mês
+  anterior passa a sair pela regra nova. Foi o que aconteceu com o ARTD 3 SKUS (regra de 15/12/2026) na conferência com
+  novembro: 2.974 → 230 clientes. Regra nova de janeiro para item antigo = item NOVO no fim da tabela, com outro nome.
+- Uma rodada em que o SAP falha deixa os blocos com a hora de antes; a próxima rodada completa refaz.
 - Conferência: `python scripts/conferir_caderno_anterior.py DIR --foto FOTO --flash conferencia/sac/flash_mes_....csv`.
 
 #### A lista de itens de cada mês (`caderno_vigencia.js`)

@@ -49,8 +49,13 @@ def main() -> int:
         return 1
     ref = {a["ANOMES"] for a in arqs.values()}
     print(f"Mês {', '.join(sorted(ref))}, {len(arqs)} gerências; horas {next(iter(arqs.values()))['ATUALIZADO']}")
+    velhos = sorted({f"{b} ({gc}, {h})" for gc, x in arqs.items() for b, h in x["ATUALIZADO"].items()
+                     if h != max(max(y["ATUALIZADO"].values()) for y in arqs.values())})
     real, meta = somas(arqs)
     ruins = 0
+    if velhos:
+        ruins += 1
+        print(f"BLOCOS NÃO REFEITOS na última rodada: {len(velhos)}, ex.: {', '.join(velhos[:4])}")
 
     fech = saida.ler(args.pasta / M.ARQ_FECHAMENTOS)
     m1 = next((m for m in (fech or {}).get("MESES", []) if m["ANOMES"] in ref), None)
