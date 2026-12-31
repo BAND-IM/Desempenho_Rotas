@@ -31,7 +31,7 @@ const BO = (()=>{
     erro:'Não foi possível gerar o Excel', vazio:'Nada para exportar neste filtro',
     ritmo:'Painel de ritmo', ritmoMatriz:'Painel de ritmo (Matriz)', fechamento:'Indisponível durante o fechamento'};
   const NOME_ABA = 'Back Office', ABA_META = 'Metadados';
-  const MATRIZ = 'MATRIZ';
+  const MATRIZ = 'MATRIZ', BAND = 'band';
   // nível -> rótulo da 1ª coluna (o mesmo NIVEL_CASC do cabeçalho da cascata)
   const NIVEIS = [['gc', 'Gerência'], ['sv', 'Supervisão'], ['rota', 'Rota']];
   /* Abas da página (Frente 2, PR 2): a tabela de sempre (R-BO-03, que não muda em nada) e o Caderno de Vendas
@@ -60,15 +60,21 @@ const BO = (()=>{
   // gerências do escopo: uma só, ou as do grupo (nunca somadas)
   function gcsDoEscopo(){
     if(!ST) return [];
+    if(emBand()) return todasGcs();
     if(ST.escopo.startsWith('grp:')){ const g = grupoBo(ST.escopo.slice(4)); return g ? g.membros : []; }
     const gc = ST.escopo.slice(3);
     return todasGcs().includes(gc) ? [gc] : [];
   }
+  /* BAND (31/12/2026, pedido do Fernandes): o botão "BAND" do filtro do menu lateral põe TODAS as gerências, com a visão
+     da Diretoria (total da BAND e uma linha por gerência) nas telas do backoffice_staff.js. A gerência escolhida antes
+     fica no acesso (é a ela que o botão volta); o acesso guardado não muda. A Tabela (fora do menu) segue sem soma. */
+  const emBand = () => !!ST && ST.escopo===BAND;
   const agrupada = () => gcsDoEscopo().length > 1;
   // nome curto do escopo (arquivo e metadados): 'G1', 'MATRIZ', 'IT+MO'
-  const nomeEscopo = () => ST ? (ST.escopo.startsWith('grp:') ? ST.escopo.slice(4) : ST.escopo.slice(3)) : '';
+  const nomeEscopo = () => emBand() ? 'BAND' : ST ? (ST.escopo.startsWith('grp:') ? ST.escopo.slice(4) : ST.escopo.slice(3)) : '';
   const rotuloEscopo = () => {
     if(!ST) return '';
+    if(emBand()) return 'BAND · Todas as gerências';
     const g = ST.escopo.startsWith('grp:') ? grupoBo(ST.escopo.slice(4)) : null;
     return g ? rotuloGrupo(g) : rotuloGc(nomeEscopo());
   };
@@ -76,7 +82,7 @@ const BO = (()=>{
      backoffice_staff.js, que vale para todas as páginas: o escopo (uma gerência, a MATRIZ ou um par) continua aqui
      (ST.escopo) e a Tabela o usa como sempre; nas outras páginas, que são de uma gerência só, vale a 1ª do grupo
      (gcPrincipal). A gerência escolhida fica no acesso guardado (a página reabre nela). */
-  const gcPrincipal = () => { const gs = gcsDoEscopo(); return gs.find(g => DATA[g]) || gs[0] || ''; };
+  const gcPrincipal = () => { if(emBand()) return ACESSO.gc; const gs = gcsDoEscopo(); return gs.find(g => DATA[g]) || gs[0] || ''; };
   const opcoesEscopo = () => `<optgroup label="Gerência">${todasGcs().map(g =>
     `<option value="gc:${esc(g)}">${esc(rotuloGc(g))}</option>`).join('')}</optgroup><optgroup label="Agrupada">` +
     gruposBo().map(g => `<option value="grp:${esc(g.chave)}">${esc(rotuloGrupo(g))}</option>`).join('') + '</optgroup>';
@@ -231,7 +237,7 @@ const BO = (()=>{
   const temStaff = () => typeof BOS !== 'undefined';
   function pintaAbas(){
     if(temStaff()) return BOS.menu(ST.aba, trocaAba,
-      {escopo: ST.escopo, opcoes: opcoesEscopo(), gc: gcPrincipal(), muda: trocaEscopo, gcs: gcsDoEscopo(), nome: nomeEscopo()});
+      {escopo: ST.escopo, opcoes: opcoesEscopo(), gc: gcPrincipal(), muda: trocaEscopo, gcs: gcsDoEscopo(), nome: nomeEscopo(), band: emBand()});
     const el = barraAbas(); if(!el) return;
     ABAS.forEach(([k]) => { const b = $$('boAba-' + k), on = ST.aba===k;
       if(!b) return;
@@ -282,7 +288,8 @@ const BO = (()=>{
       CAD.render(); _rotas = null;
       // o Caderno segue o filtro do menu (o #cadGc dele fica escondido): troca pelo próprio seletor, que redesenha
       const g = $$('cadGc'), gp = gcPrincipal();
-      if(temStaff() && g && gp && g.value!==gp && [...g.options].some(o => o.value===gp && !o.disabled)){
+      // na BAND o #cadGc aparece (o Caderno é sempre de uma gerência) e a escolha dele vale
+      if(temStaff() && !emBand() && g && gp && g.value!==gp && [...g.options].some(o => o.value===gp && !o.disabled)){
         g.value = gp; g.dispatchEvent(new Event('change')); }
       return;
     }

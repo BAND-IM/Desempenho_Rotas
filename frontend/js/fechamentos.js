@@ -15,6 +15,9 @@
    viram linha e ficam no total, com a nota "Inclui ...". Supervisão → as rotas dela no mês (o total = a soma delas).
    Rota → só ela. Uma gerência por vez (R-ESC-10): a MATRIZ e os pares nunca são somados aqui.
 
+   BAND (31/12/2026; o botão "BAND" do menu, escopo {band:true, gcs}): o total é a soma dos GC do arquivo e as linhas, uma
+   por gerência, na ordem do painel (gerência sem dados no mês fica com "—").
+
    Selo do fechamento oficial do Flash: CONFIG.FLASH_FECHAMENTO_OFICIAL[AAAAMM] = 'AAAA-MM-DD' (a Karen preenche quando o
    Flash fecha); mês sem data = "Prévia". O mês NUNCA é congelado (decisão da Karen, 08/12/2026): o número é sempre o da
    fonte de hoje; o selo só explica por que ele pode diferir do Flash.
@@ -35,6 +38,7 @@ const FECH = (()=>{
     fechadoSub: 'O painel continua recebendo os ajustes de NF depois do fechamento (a base é usada em análises); ' +
       'diferenças para o Flash após essa data são notas canceladas ou ajustadas depois do fechamento.',
     semGc: 'sem dados desta gerência neste mês',
+    semBand: 'sem dados neste mês',
     semSv: 'esta supervisão não tem rotas neste mês',
     semRota: 'esta rota não tem dados neste mês',
     neutra: 'Neutraliza',
@@ -77,6 +81,9 @@ const FECH = (()=>{
     for(const r of rotas){ const x = (m.ROTAS[r] || [])[i]; if(!x) continue; tem = true; meta += x[0]; real += x[1]; }
     return tem ? [meta, real] : null;
   }
+  // Σ [meta, real] dos GC do arquivo num item (a BAND)
+  const somaGc = (m, gcs, i) => gcs.map(g => (m.GC[g] || [])[i]).filter(Boolean)
+    .reduce((s, x) => s ? [s[0] + x[0], s[1] + x[1]] : [x[0], x[1]], null);
   // uma célula: {meta, real, dif, pct} crus (null = "—")
   const cel = par => !par ? {meta:null, real:null, dif:null, pct:null}
     : {meta:par[0], real:par[1], dif:par[1] - par[0], pct:par[0] > 0 ? par[1] / par[0] * 100 : null};
@@ -84,6 +91,11 @@ const FECH = (()=>{
   /* escopo = {gc, sv ('' | código | 'Neutraliza'), rota ('' | código)}; devolve as unidades (linhas) e o total do mês:
      {nivel, total:{cod, rotas | null (null = o GC do arquivo)}, linhas:[{cod, rot, rotas, neutra}], virt, ev, vazio} */
   function unidadesMes(m, P, e){
+    if(e.band){
+      const gs = e.gcs.filter(g => m.GC[g]);
+      return {nivel:'dir', total:{cod:'BAND', rotas:null, gcs:gs}, linhas:gs.map(g => ({cod:'GC.' + g, rot:'GC.' + g, gc:g,
+        rotas:[], detalhe:(P.GC_NOMES || {})[g] || ''})), virt:[], ev:[], vazio:gs.length ? '' : TXT.semBand};
+    }
     const L = listas(P), daGc = Object.keys(m.ROTAS).filter(r => m.GC_DA_ROTA[r]===e.gc);
     if(e.rota){
       const tem = !!m.ROTAS[e.rota];
@@ -112,9 +124,9 @@ const FECH = (()=>{
     const cats = ks.map(k => {
       const i = m.IND.indexOf(k);
       if(i < 0) return {k, rot:rotulo(k), i, ausente:true, total:cel(null), linhas:[], notas:[]};
-      const total = u.total.rotas===null ? cel((m.GC[e.gc] || [])[i]) : cel(soma(m, u.total.rotas, i));
+      const total = u.total.gcs ? cel(somaGc(m, u.total.gcs, i)) : u.total.rotas===null ? cel((m.GC[e.gc] || [])[i]) : cel(soma(m, u.total.rotas, i));
       const linhas = u.linhas.map(l => ({cod:l.cod, rot:l.rot, neutra:!!l.neutra, detalhe:l.detalhe || '', rotas:l.rotas,
-        ...cel(soma(m, l.rotas, i))}));
+        ...cel(l.gc ? somaGc(m, [l.gc], i) : soma(m, l.rotas, i))}));
       const notas = [];
       const v = soma(m, u.virt, i), ev = soma(m, u.ev, i);
       if(v) notas.push({tipo:'virt', meta:v[0], real:v[1], rotas:u.virt.filter(r => (m.ROTAS[r] || [])[i])});
@@ -169,7 +181,7 @@ const FECH = (()=>{
     `<td class="bosNum fchMeta">${vol(c.meta)}</td><td class="bosNum fchReal">${vol(c.real)}</td>` +
     `<td class="bosNum fchDif${sinal(c.dif)}">${dif(c.dif)}</td><td class="bosNum fchPct${corPct(c.pct)}">${pct(c.pct)}</td></tr>`;
   function tabelaCat(x, c){
-    const nomeTot = x.nivel==='gc' ? `${escH(x.totalCod)} <small>total</small>` : x.nivel==='sv' ? `${escH(x.totalCod)} <small>total</small>` : escH(x.totalCod);
+    const nomeTot = x.nivel!=='rota' ? `${escH(x.totalCod)} <small>total</small>` : escH(x.totalCod);
     const linhas = c.linhas.map(l => linhaHtml('fchLin' + (l.neutra ? ' fchNeu' : ''), l.cod,
       escH(l.rot) + (l.detalhe ? ` <small>${escH(l.detalhe)}</small>` : ''), l)).join('');
     const notas = c.notas.map(n => `<p class="fchNota" data-tipo="${n.tipo}" data-meta="${n.meta}" data-real="${n.real}">` +
@@ -178,7 +190,7 @@ const FECH = (()=>{
     return `<section class="bosBloco fchCat" data-k="${escH(c.k)}" aria-labelledby="fchT-${escH(x.anomes)}-${c.i}">` +
       `<div class="bosBCab"><div><h4 class="bosBTit" id="fchT-${escH(x.anomes)}-${c.i}">${escH(c.rot)}</h4></div></div>` +
       (c.ausente ? '<p class="bosVazio">categoria fora do arquivo deste mês</p>'
-        : `<div class="bosRola"><table class="bosTab fchTab"><thead><tr><th scope="col">${x.nivel==='gc' ? 'Supervisão' : x.nivel==='sv' ? 'Rota' : 'Unidade'}</th>` +
+        : `<div class="bosRola"><table class="bosTab fchTab"><thead><tr><th scope="col">${x.nivel==='dir' ? 'Gerência' : x.nivel==='gc' ? 'Supervisão' : x.nivel==='sv' ? 'Rota' : 'Unidade'}</th>` +
           '<th scope="col" class="bosNum">Meta</th><th scope="col" class="bosNum">Real</th>' +
           '<th scope="col" class="bosNum">Dif</th><th scope="col" class="bosNum">%</th></tr></thead><tbody>' +
           linhaHtml('fchTot', x.totalCod, nomeTot, c.total) + linhas + '</tbody></table></div>' + notas) + '</section>';
@@ -208,20 +220,21 @@ const FECH = (()=>{
   /* Excel: uma aba por mês (Mês · Gerência · Supervisão · Rota · Categoria · Meta · Real · Dif · %), números já
      arredondados como a tela, "—" = vazio; e as regras para a aba Metadados (selo, consultado em, notas) */
   function abasExcel(md, e){
-    const gcCod = 'GC.' + e.gc, out = [];
+    const gcCod = e.band ? 'BAND' : 'GC.' + e.gc, out = [];
     md.meses.forEach(x => {
       const linhas = [];
-      const linha = (cat, sv, rota, c) => linhas.push([x.label, gcCod, sv, rota, cat, c.meta==null ? null : r1(c.meta),
+      const linha = (cat, sv, rota, c, gc = gcCod) => linhas.push([x.label, gc, sv, rota, cat, c.meta==null ? null : r1(c.meta),
         c.real==null ? null : r1(c.real), c.dif==null ? null : r1(c.dif), c.pct==null ? null : r1(c.pct)]);
       if(!x.vazio) x.cats.filter(c => !c.ausente).forEach(c => {
-        if(x.nivel==='gc'){ linha(c.rot, '', '', c.total); c.linhas.forEach(l => linha(c.rot, l.cod, l.neutra ? l.detalhe : '', l)); }
+        if(x.nivel==='dir'){ linha(c.rot, '', '', c.total); c.linhas.forEach(l => linha(c.rot, '', '', l, l.cod)); }
+        else if(x.nivel==='gc'){ linha(c.rot, '', '', c.total); c.linhas.forEach(l => linha(c.rot, l.cod, l.neutra ? l.detalhe : '', l)); }
         else if(x.nivel==='sv'){ linha(c.rot, x.totalCod, '', c.total); c.linhas.forEach(l => linha(c.rot, x.totalCod, l.cod, l)); }
         else linha(c.rot, '', x.totalCod.replace(/^Rota /, ''), c.total);
       });
       if(!linhas.length) linhas.push([x.label, gcCod, '', '', x.vazio || 'sem dados', null, null, null, null]);
       const regras = [['Selo', x.selo.tipo==='fechado' ? TXT.fechado(x.selo.data) : TXT.previa],
         ['Fechamento oficial do Flash', x.selo.iso || 'em aberto'], ['Consultado em', ddmmhh(x.consultado) || x.consultado || ''],
-        ['Total', x.nivel==='gc' ? 'o GC do arquivo (gerência da meta), não a soma das linhas' : 'a soma das linhas'],
+        ['Total', x.nivel==='dir' ? 'a soma dos GC do arquivo (gerência da meta)' : x.nivel==='gc' ? 'o GC do arquivo (gerência da meta), não a soma das linhas' : 'a soma das linhas'],
         ...x.cats.flatMap(c => c.notas.map(n => [c.rot, n.tipo==='virt'
           ? `Inclui rotas virtuais (${n.rotas.join(', ')}): Meta ${vol(n.meta)} · Real ${vol(n.real)}`
           : `Inclui clientes de rotas eventuais (EV*): Real ${vol(n.real)}`]))];
