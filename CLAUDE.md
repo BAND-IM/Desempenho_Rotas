@@ -1074,7 +1074,8 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
   **Regra da Karen (12/11/2026)**: MATRIZ = G1 + G2 + G3 (`CONFIG.BACKOFFICE_MATRIZ`); qualquer visão agrupada (a
   MATRIZ e os pares de `GC_GRUPOS`) mostra as gerências **LADO A LADO, uma linha por gerência, SEM linha de total e SEM
   soma** em lugar nenhum — tela e Excel (R-ESC-10). No Back Office esses pares NÃO têm "Total" (no painel continuam com
-  o de sempre). Não há linha BAND: a soma das 16 só existe nos testes, para reconciliar com o card da Diretoria.
+  o de sempre). Na Tabela não há linha BAND: a soma das 16 só existe nos testes (as telas do staff
+  têm o total BAND pelo botão BAND, desde 31/12/2026).
   **Tabelas**: uma por categoria (os 5 macros de Volume; ICS GC sem a Venda Zero e sem Imperdoáveis sem fonte, a regra
   do `cardsDaAba`; Novos Negócios; Todos a Bordo com `incentivoAtivo()`), na ordem e com os rótulos do painel
   (`rotuloInd`). A seção leva `data-g` (o grupo) + `data-k`: CERVEJAS está no ICS GC e no Todos a Bordo e ARTD KO no ICS
@@ -1134,6 +1135,15 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
   nas outras páginas um grupo vale como a 1ª gerência dele (`gcPrincipal`; decisão da Karen). O `#boGc` e o `#cadGc`
   ficam no HTML, escondidos por `.bosPag .boCampo:has(> #boGc|#cadGc)`; o Caderno segue o filtro pelo próprio `#cadGc`
   (o `BO.render` põe o valor e dispara o `change`), sem tocar no `caderno.js`.
+  **Botão BAND (31/12/2026, pedido do Fernandes; README, "Botão BAND")**: `#bosBand.bosMBand[aria-pressed]` ao lado do
+  `#bosGcMenu` (que ganha a opção "Todas", valor `band`, só com ele ligado). `ST.escopo = BAND` ('band') no backoffice.js
+  (`emBand()`, `CTX.band`); no `backoffice_staff.js` `S.band` → escopo `nivel:'dir'` (o `comSel` põe `sel.modo='dir'`), total
+  BAND + uma linha por gerência (`gcsEsc()`), `PRIO.monta` 'dir', `RV` 'dir', `montaRitmo` 'band', `FECH.monta` `{band:true,
+  gcs}` (total = Σ dos `GC`; `data-nivel="dir"`), bloco `#bosVzGcs` e aba "VZ por gerência". Nenhuma conta nova. Supervisão e
+  Rota da faixa desabilitadas. **`ACESSO.gc` e a sessão NÃO mudam** (recarregar reabre na gerência de antes, sem a BAND;
+  desligar volta para ela). O Caderno continua de UMA gerência: na BAND (`.bosEmBand`) o `#cadGc` aparece. A MATRIZ e os
+  pares seguem sem soma (R-ESC-10). Celular: o botão vem antes do filtro. Testes: Parte BND (contra a recontagem e a
+  Executiva da Diretoria).
   **Telas** (`TELAS`, na ordem do menu): resumo · base · semcompra · tendencia · dim · evolucao · ics · nn · tab · vz ·
   estrutura · tabela · caderno. **Resumo**: prioridades (1 Venda Zero, 2 sem compra, 3 ICS GC, 4 atenção, 5 estrutura;
   ordem fixa, a que não tem nada some e a numeração segue), cartões CLIENTES/RESULTADO (Coberturas = KPI ICS GC + KPI

@@ -908,6 +908,18 @@ na Tabela** (lado a lado, sem soma, R-BO-03); nas outras páginas, que são semp
 **1ª gerência dele** (decisão da Karen, 02/12/2026). Os seletores de gerência da Tabela (`#boGc`) e do Caderno
 (`#cadGc`) continuam no HTML, com o mesmo valor, mas não aparecem.
 
+**Botão BAND (31/12/2026, pedido do Fernandes).** Ao lado do filtro Gerência, o botão **BAND** troca todas as telas para
+a **visão da Diretoria**: o total da BAND e uma linha (ou coluna) por gerência, com os mesmos números do perfil Diretoria.
+Clicar de novo volta para a gerência de antes; escolher uma gerência no filtro também sai da BAND.
+
+- **O que muda**: Início (cartões, medidores, prioridades entre gerências, "Por gerência"), Sem compra, Base, Tendência,
+  Canal/KA, Evolução, ICS GC, Novos Negócios, Todos a Bordo, Venda Zero (com o quadro "Por gerência"), Estrutura,
+  Fechamentos (total = soma das gerências do arquivo), Painel de ritmo e Resumo de vendas (os da Diretoria).
+- **Supervisão e Rota** da faixa ficam desligadas; Dia, Canal e Key Account continuam nas telas de clientes.
+- **Caderno**: continua sendo de uma gerência; na BAND aparece o seletor de gerência dele.
+- **Excel**: `BackOffice_<Tela|Completo>_BAND_AAAAMMDD.xlsx`; os Fechamentos levam BAND e cada GC na coluna Gerência.
+- O acesso guardado não muda: recarregar a página reabre na gerência de antes. A MATRIZ e os pares continuam sem soma.
+
 **Menu lateral (escuro).** A logo do painel, "Back Office", "Desempenho de Rotas", a caixa com o **ritmo esperado**
 (`PACE_ONTEM_PCT`), "Hoje dd/mm · dia útil D de T" (a data sai do payload, `cadDataHoje`; no fechamento, "Fechamento <mês>") e "Dados até dd/mm ·
 online hh:mm". Seções, com o número à direita:
@@ -3014,7 +3026,8 @@ com uma casa, R-QLD-15).
   **arredondamento** do arquivo (cada rota é gravada com uma casa e o `GC` é somado antes de arredondar): no arquivo de
   09/12/2026, no máximo **0,4 cx** por gerência x categoria x mês.
 - **Evolução dos 3 meses**: um quadro por categoria com o % de M-3, M-2 e M-1 lado a lado, sempre com o número.
-- **Uma gerência por vez** (R-ESC-10): um grupo do menu vale como a 1ª gerência dele, como nas outras páginas.
+- **Uma gerência por vez** (R-ESC-10): um grupo do menu vale como a 1ª gerência dele, como nas outras páginas. Com o
+  botão **BAND**, o total é a soma das gerências do arquivo e cada linha é uma gerência.
 - **Excel** (o botão da página e o "Exportar tudo"): **uma aba por mês** ("Fechamento Novembro-26"…) com **Mês ·
   Gerência · Supervisão · Rota · Categoria · Meta · Real · Dif · %** (números como número, arredondados como a tela; "—" =
   vazio; a linha da Neutraliza leva as rotas na coluna Rota) e, na aba **Metadados**, o selo, a data do fechamento oficial

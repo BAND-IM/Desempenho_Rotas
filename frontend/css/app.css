@@ -2183,6 +2183,17 @@ body:has(#btnRecarga:disabled) #bosRecarga svg{animation:gira 1s linear infinite
   .bosPag.bosRecolhido .bosMBtns .bosMBtn{flex:none;height:36px;padding:0}
   .bosPag.bosRecolhido .bosMBtns svg{width:18px;height:18px}
 }
+/* botão BAND ao lado do filtro de gerência (31/12/2026): a visão da Diretoria. Na BAND o Caderno, sempre de uma
+   gerência, mostra o seletor dele */
+.bosMFilL{display:flex;align-items:flex-end;gap:6px}
+.bosMFilL .bosMFil{flex:1 1 auto;min-width:0}
+.bosMBand{flex:none;font:inherit;font-size:12px;font-weight:700;color:#fff;background:var(--escuro-2);cursor:pointer;
+  border:1px solid var(--escuro-borda2);border-radius:8px;padding:5px 9px}
+.bosMBand:hover{border-color:#fff}
+.bosMBand.on{background:var(--vermelho);border-color:var(--vermelho)}
+.bosPag.bosEmBand .boCampo:has(> #cadGc){display:flex}
+/* celular: o menu é uma faixa que rola de lado; o botão vem antes do filtro para aparecer sem rolar */
+@media (max-width:999.98px){.bosMFilL{flex:none;align-items:center}.bosMBand{order:-1}}
 /* fim do Back Office para staff */
 /* Prioridades de hoje em caixas (R-BO-13; 07/12/2026): o mesmo desenho no Resumo do Back Office e na aba Executiva
    (PRIO.caixas, prioridades.js). Uma caixa por prioridade, lado a lado: etiqueta da categoria (o texto, não só a cor),

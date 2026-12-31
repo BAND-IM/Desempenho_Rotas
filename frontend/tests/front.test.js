@@ -20255,3 +20255,139 @@ describe('Parte RVZ — Revertidos da Venda Zero a cada online', {skip: pular}, 
     }
   });
 });
+
+/* ---------- Parte BND — botão BAND do Back Office (pedido do Fernandes, 31/12/2026) ----------
+   Ligado, as telas mostram a visão da Diretoria: total BAND e uma linha por gerência. Os números são conferidos de dois
+   jeitos: recontados direto do payload (sem função do front) e contra a Executiva do perfil Diretoria. */
+describe('Parte BND — botão BAND do Back Office', {skip: pular}, () => {
+  comTrocaPadrao(SEM_SEG);
+  const abreBo = (nome, op = {}) => abre(nome, {entrar: {perfil: 'bo', gc: 'G2', tela: null}, aba: null, largura: 1440, altura: 900, ...op});
+  const vai = async (page, t) => { await page.click(`#bosMenu [data-tela="${t}"]`); await page.waitForFunction(t => BOS.estado().tela === t, t); };
+  const liga = async page => { await page.click('#bosBand'); await page.waitForFunction(() => BOS.estado().band); };
+  const estado = page => page.evaluate(() => ({band: !!BOS.estado().band, gc: BOS.estado().gc, val: document.getElementById('bosGcMenu').value,
+    press: document.getElementById('bosBand').getAttribute('aria-pressed'), sel: JSON.stringify(sel), ses: localStorage.getItem('drotas_sessao')}));
+
+  test('(1) liga e desliga; escolher uma gerência sai da BAND; o filtro do painel e o acesso guardado não mudam', async () => {
+    const {page, ctx, erros} = await abreBo('vol5');
+    const a = await estado(page);
+    assert.deepEqual([a.band, a.gc, a.val, a.press], [false, 'G2', 'gc:G2', 'false']);
+    await liga(page);
+    const b = await estado(page);
+    assert.deepEqual([b.band, b.val, b.press, b.sel, b.ses], [true, 'band', 'true', a.sel, a.ses]);
+    assert.deepEqual(await page.evaluate(() => ['bosSv', 'bosRota'].map(i => document.getElementById(i).disabled)), [true, true]);
+    assert.equal(await page.textContent('#bosTit'), 'Resumo da BAND');
+    await page.click('#bosBand');
+    assert.deepEqual(await estado(page), a, 'volta para a gerência de antes');
+    await liga(page);
+    await page.selectOption('#bosGcMenu', 'gc:G1');
+    await page.waitForFunction(() => BOS.estado().gc === 'G1');
+    const c = await estado(page);
+    assert.deepEqual([c.band, c.val, c.press], [false, 'gc:G1', 'false']);
+    assert.equal(await page.$('#bosGcMenu option[value="band"]'), null);
+    assert.deepEqual(erros, []); await ctx.close();
+  });
+
+  for(const nome of ['vol5', 'vol5fech'])
+  test(`(2) ${nome}: Resumo, Volume, Coberturas, Evolução, Venda Zero e Estrutura = recontagem do payload e a Executiva da Diretoria`, async () => {
+    const {page, ctx, erros} = await abreBo(nome);
+    const P = await page.evaluate(() => P), gcs = P.GC_ATIVAS, idx = BOS_INV.indices(P);
+    const xs = gcs.map(gc => BOS_INV.esperado(P, {gc}).cards), soma = k => xs.reduce((s, x) => s + (x[k] || 0), 0);
+    await liga(page);
+    const cards = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.bosCard')].map(x =>
+      [x.dataset.card, x.querySelector('.bosCardN') && x.querySelector('.bosCardN').textContent])));
+    const br = n => n.toLocaleString('pt-BR');
+    assert.equal(cards.base, br(soma('base')));
+    assert.equal(cards.semcompra, br(soma('semcompra')));
+    const g = await page.$$eval('#bosGauges .gCard', gs => gs.map(g => ({...g.dataset})));
+    // Venda Zero e Tendência: uma linha por gerência, na ordem do painel, com o valor da recontagem (sem o indicador, fora)
+    if(nome === 'vol5'){
+      // a BAND é a conta do card sobre a soma das rotas (teto da diferença), não a soma dos cards das gerências
+      const somaVz = c => gcs.flatMap(gc => BOS_INV.rotasEscopo(P, idx, {gc})).reduce((s, r) => { const v = idx.nodo[r].indicators.VENDAZERO;
+        return s + (v && !v.unavailable ? v[c] : 0); }, 0);
+      assert.equal(cards.vz, br(Math.max(0, Math.ceil(somaVz('real') - somaVz('meta')))));
+      await vai(page, 'vz');
+      const vz = await page.$$eval('#bosVzGcs tbody tr', t => t.map(r => [r.cells[0].textContent.trim(), r.cells[4].textContent.trim()]));
+      assert.deepEqual(vz, gcs.map((gc, i) => ['GC.' + gc, xs[i].vz]).filter(x => x[1] != null).map(([c, v]) => [c, br(v)]));
+    }
+    await vai(page, 'tendencia');
+    assert.deepEqual(await page.$$eval('#bosTend tbody tr', t => t.map(r => r.cells[0].textContent.trim().split(' ')[0])), ['BAND', ...gcs.map(gc => 'GC.' + gc)]);
+    await vai(page, 'estrutura');
+    const cods = await page.$$eval('#bosCorpo tbody tr', t => t.map(r => r.cells[1].textContent.trim()).filter(c => /^(BAND|GC\.\w+)$/.test(c)));
+    assert.deepEqual(cods, ['BAND', ...gcs.map(gc => 'GC.' + gc)]);
+    // coberturas: % por gerência, contra a tabela da Executiva da Diretoria
+    const cob = {};
+    for(const [t, gr] of [['ics', 'ICS_GC'], ['nn', 'NOVOS_NEG'], ['tab', 'INCENTIVO']]){
+      await vai(page, t);
+      cob[gr] = await page.evaluate(t => BOS.monta(t).abas[0].linhas.flatMap(l => l.filter((x, i) => i % 3 === 1 && typeof x === 'number')).sort((a, b) => a - b), t);
+    }
+    const evo = await page.evaluate(() => evolucaoAtiva() ? (BOS.vai('evolucao'), [...document.querySelectorAll('#bosEvo tr[data-k]')].map(x =>
+      [x.dataset.k, x.dataset.u, x.dataset.dpp].join()).sort()) : null);
+    const d = await abre(nome, {entrar: 'dir', aba: null, largura: 1440, altura: 900});
+    const e = await d.page.evaluate(() => ({g: [...document.querySelectorAll('#exGauges .gCard')].map(g => ({...g.dataset})),
+      cob: [...document.querySelectorAll('#exCob td[data-k]')].map(x => [x.dataset.g, x.dataset.pct]),
+      evo: evolucaoAtiva() ? [...document.querySelectorAll('#exEvo .evLin')].map(x => [x.dataset.k, x.dataset.u || 'BAND', x.dataset.dpp].join()).sort() : null}));
+    assert.ok(g.length > 0); assert.deepEqual(g, e.g, 'medidores = os da Diretoria');
+    for(const gr in cob)
+      assert.deepEqual(cob[gr], e.cob.filter(x => x[0] === gr && x[1]).map(x => Number(x[1])).sort((a, b) => a - b), gr);
+    assert.deepEqual(evo, e.evo, 'Evolução');
+    assert.deepEqual([...erros, ...d.erros], []); await ctx.close(); await d.ctx.close();
+  });
+
+  test('(3) Fechamentos: total = soma das gerências do arquivo, uma linha por gerência; Excel com a coluna Gerência', async () => {
+    const {page, ctx, erros} = await abreBo('vol5');
+    const F = JSON.parse(fs.readFileSync(path.join(DADOS.vol5, 'fechamentos.json'), 'utf-8')), P = await page.evaluate(() => P);
+    await liga(page); await vai(page, 'fechamentos');
+    await page.waitForSelector('#fchPainel');
+    const ab = await page.evaluate(() => ({nivel: document.getElementById('fchPainel').dataset.nivel, a: document.getElementById('fchPainel').dataset.anomes,
+      cats: [...document.querySelectorAll('#fchPainel .fchCat')].map(c => [c.dataset.k, [...c.querySelectorAll('tr[data-u]')].map(r =>
+        [r.dataset.u, r.dataset.meta, r.dataset.real])])}));
+    assert.equal(ab.nivel, 'dir');
+    const m = F.MESES.find(x => x.ANOMES === ab.a), gcs = Object.keys(P.GC_NOMES).filter(g => m.GC[g]);
+    let n = 0;
+    for(const [k, ls] of ab.cats){
+      const i = m.IND.indexOf(k), c = gcs.map(g => m.GC[g][i]);
+      assert.deepEqual(ls.map(l => l[0]).sort(), ['BAND', ...gcs.map(g => 'GC.' + g)].sort(), k);
+      for(const j of [0, 1]){
+        ls.slice(1).forEach(l => { const v = m.GC[l[0].slice(3)][i]; assert.equal(l[1 + j], v ? String(v[j]) : '', `${k} ${l[0]}`); n++; });
+        assert.ok(Math.abs(Number(ls[0][1 + j]) - c.reduce((s, v) => s + (v ? v[j] : 0), 0)) < 1e-6, `${k} total`);
+      }
+    }
+    assert.ok(n > 0);
+    const x = await page.evaluate(() => BOS.monta('fechamentos').abas[0].linhas.map(l => l[1]));
+    assert.deepEqual([...new Set(x)].sort(), ['BAND', ...gcs.map(g => 'GC.' + g)].sort());
+    assert.deepEqual(erros, []); await ctx.close();
+  });
+
+  test('(4) Resumo de vendas e Painel de ritmo no escopo da Diretoria; Caderno com o seletor próprio; Excel com BAND no nome', async () => {
+    const {page, ctx, erros} = await abreBo('vol5');
+    await vai(page, 'caderno'); assert.equal(await page.isVisible('#cadGc'), false);
+    await liga(page); assert.equal(await page.isVisible('#cadGc'), true, 'o Caderno é de uma gerência: na BAND ele mostra o seletor');
+    await vai(page, 'ritmo');
+    const r = await page.evaluate(() => ({f: [...document.querySelectorAll('#bosRtPrev .bosRtFolha')].map(f => [f.dataset.gc, f.dataset.nivel, f.dataset.sv]),
+      e: montaRitmo(P, {tipo: 'band'}).paginas.map(p => [p.gc, p.nivel, p.sv])}));
+    assert.ok(r.f.length > 0); assert.deepEqual(r.f, r.e);
+    await vai(page, 'resvendas');
+    const bo = await page.innerHTML('#rvFolha');
+    assert.match(await page.evaluate(() => BOS.nomeArquivo(true)), /^BackOffice_Completo_BAND_\d{8}\.xlsx$/);
+    const d = await abre('vol5', {entrar: 'dir', aba: 'ANALISES', largura: 1440, altura: 900});
+    await d.page.click('[data-ana="resvendas"]'); await d.page.waitForSelector('#rvFolha');
+    assert.equal(semTam(bo), semTam(await d.page.innerHTML('#rvFolha')), 'Resumo de vendas = o da Diretoria');
+    assert.deepEqual([...erros, ...d.erros], []); await ctx.close(); await d.ctx.close();
+  });
+
+  for(const [largura, altura] of [[360, 800], [390, 844], [1280, 600], [1440, 900]])
+  test(`(5) ${largura}x${altura}: botão inteiro à vista, menu sem rolagem no PC, telas sem rolagem lateral`, async () => {
+    const {page, ctx, erros} = await abreBo('vol5', {largura, altura});
+    await liga(page);
+    const b = await page.evaluate(() => { const r = document.getElementById('bosBand').getBoundingClientRect(), m = document.getElementById('bosMenu');
+      return {e: r.left, d: r.right, w: innerWidth, rola: m.scrollHeight - m.clientHeight}; });
+    assert.ok(b.e >= 0 && b.d <= b.w, JSON.stringify(b));
+    if(largura >= 1000) assert.ok(b.rola <= 0, JSON.stringify(b));
+    for(const t of ['resumo', 'tendencia', 'ics', 'vz', 'estrutura', 'fechamentos', 'resvendas']){
+      await page.evaluate(t => BOS.vai(t), t);
+      const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(w <= 0, `${t}: ${w}`);
+    }
+    assert.deepEqual(erros, []); await ctx.close();
+  });
+});

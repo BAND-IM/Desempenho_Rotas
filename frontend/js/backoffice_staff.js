@@ -22,6 +22,11 @@
    (ST.escopo); aqui só se mostra e se pede a troca. A Tabela e o Caderno são as abas de sempre do backoffice.js e do
    caderno.js: o menu só as abre.
 
+   BAND (31/12/2026, pedido do Fernandes): o botão "BAND" ao lado do filtro "Gerência" (#bosBand) mostra a visão da
+   Diretoria: S.band, com o `sel` da Diretoria em "Todas" (modo 'dir'), escopo de nível 'dir' (todas as gerências com
+   dados) e as GERÊNCIAS como unidades. As contas são as mesmas; clicar de novo (ou escolher uma gerência) volta à
+   gerência. Supervisão e rota não valem na BAND. O Caderno, sempre de uma gerência, mostra o seletor dele.
+
    Constantes (faixas do mapa de calor, os 10 p.p. do âmbar e o tamanho das listas das prioridades) no topo, aqui; não
    no config.js.
    ===================================================================== */
@@ -85,15 +90,16 @@ const BOS = (()=>{
   const DIM_MODOS = [['canal', 'Canal'], ['cli', 'Clientes'], ['ka', 'Key Account'], ['marca', 'Marca']];
   const TXT = {xlsx:'Exportar Excel', tudo:'Exportar tudo (Excel)', exportando:'Exportando…',
     semConexao:'Sem conexão para gerar o Excel', erro:'Não foi possível gerar o Excel', ritmo:'Exportar PDF',
+    soBand:'Na BAND valem todas as gerências: escolha uma gerência no menu',
     soGc:'Na visão agrupada vale cada gerência inteira', soRv:'A rota se escolhe na visão "Rota" do resumo',
     fechamento:'Indisponível durante o fechamento', soClientes:'Vale só para as telas de clientes',
     soCanal:'Vale só para as telas de clientes e de cliente · canal · marca · KA'};
 
-  let S = null;        // estado: {gc, sv, rota, dia, canal, ka, sc ('Todos'|'Hoje'), q, dim, cat, recolhido}
+  let S = null;        // estado: {band (true = a visão da Diretoria; gc = a gerência a que o botão volta), gc, sv, rota, dia, canal, ka, sc ('Todos'|'Hoje'), q, dim, cat, recolhido}
   let ABA = TELA_INICIAL;
   let TROCA = null;    // a troca de tela do backoffice.js (trocaAba)
   let CTX = null;      // o escopo do backoffice.js: {escopo ('gc:G2' | 'grp:MATRIZ'...), opcoes (HTML), gc (a 1ª do grupo), muda,
-                       //  gcs (as gerências do escopo, nunca somadas), nome ('G2' | 'MATRIZ' | 'IT+MO')}
+                       //  gcs (as gerências do escopo, nunca somadas), nome ('G2' | 'MATRIZ' | 'IT+MO' | 'BAND'), band}
   let ocupado = false;
   let _ag = null;      // cache de agrega() dentro de um desenho (o payload não muda no meio)
 
@@ -130,7 +136,7 @@ const BOS = (()=>{
   // o sel do painel com o escopo da faixa, só durante fn(); volta sempre ao que era
   function comSel(fn){
     const antes = sel;
-    sel = {...sel, modo:'gc', dgc:'', gc:S.gc, sv:S.sv, rota:S.rota};
+    sel = {...sel, modo:S.band ? 'dir' : 'gc', dgc:'', gc:S.gc, sv:S.sv, rota:S.rota};
     _ag = new Map();
     try{ return fn(); }
     finally{ sel = antes; _ag = null; }
@@ -147,18 +153,25 @@ const BOS = (()=>{
   const semNome = s => !String(s || '').trim() || /SEM VENDEDOR/i.test(String(s));
   const consultor = r => (nodo(S.gc, r) || {}).consultor;
   const nomeSup = sv => ((P.NOME_SUPERVISOR || {})[sv]);
-  // escopo: {nivel: 'gc'|'sv'|'rota', rotas (as de rotasAtuais), cod, rot (para os textos), neutra}
+  // rótulo da gerência do filtro e o nome dela no arquivo
+  const rotuloFiltroGc = () => S.band ? 'BAND · Todas as gerências' : rotuloGc(S.gc);
+  // gerências do escopo: na BAND, todas com dados, na ordem do painel
+  const gcsEsc = () => S.band ? gcsComDados() : [S.gc];
+  // escopo: {nivel: 'dir'|'gc'|'sv'|'rota', rotas (as de rotasAtuais), cod, rot (para os textos), neutra}
   function escopo(){
     const gc = S.gc;
+    if(S.band) return {nivel:'dir', rotas:rotasAtuais(), cod:'BAND', rot:'na BAND'};
     if(S.rota) return {nivel:'rota', rotas:[S.rota], cod:'Rota ' + S.rota, rot:'na rota', neutra:ehNeutraliza(S.rota)};
     if(S.sv===SV_NEUTRA) return {nivel:'sv', rotas:rotasNeutraliza(gc), cod:SV_NEUTRA, rot:'na Neutraliza', neutra:true};
     if(S.sv) return {nivel:'sv', rotas:rotasNormais(gc, S.sv), cod:S.sv, rot:'na supervisão'};
     return {nivel:'gc', rotas:rotasDe(gc, ''), cod:'GC.' + gc, rot:'na GC'};
   }
-  /* unidades do nível de baixo: na gerência, as supervisões visíveis (svsVisiveis, em ordem natural; com a SV.G3.3, que o
+  /* unidades do nível de baixo: na BAND, as gerências com dados (ordem do painel; Neutraliza e virtuais dentro do total de
+     cada uma, como na cascata da Diretoria); na gerência, as supervisões visíveis (svsVisiveis, em ordem natural; com a SV.G3.3, que o
      painel mostra na cascata) e a linha "Neutraliza" por último; na supervisão, as rotas (sem as virtuais); na rota,
      nenhuma. `fora` = fora dos rankings (Neutraliza e as ocultas, como o "puxa a média"). */
   function unidades(e){
+    if(e.nivel==='dir') return gcsEsc().map(g => ({cod:'GC.' + g, rot:'GC.' + g, nome:nomesGc()[g] || '', rotas:rotasDe(g, '')}));
     if(e.nivel==='gc'){
       const us = svsVisiveis(S.gc).slice().sort(ordemNatural).map(sv => ({cod:sv, rot:sv, nome:primeiro(nomeSup(sv)),
         semNome:semNome(nomeSup(sv)), rotas:rotasNormais(S.gc, sv), fora:ehOculta(sv)}));
@@ -171,7 +184,7 @@ const BOS = (()=>{
       nome:primeiro(consultor(r)), semNome:semNome(consultor(r)), rotas:[r], neutra:ehNeutraliza(r), fora:ehNeutraliza(r)}));
     return [];
   }
-  const nomeNivel = e => e.nivel==='gc' ? 'supervisão' : 'rota';
+  const nomeNivel = e => e.nivel==='dir' ? 'gerência' : e.nivel==='gc' ? 'supervisão' : 'rota';
 
   /* ---------- formatos ---------- */
   const n0 = v => (v || 0).toLocaleString('pt-BR');
@@ -227,16 +240,17 @@ const BOS = (()=>{
   function prioridades(){
     const e = escopo();
     // sem o prioridades.js (index.html antigo, em cache ou servido por um antes x depois): nenhuma prioridade, sem erro
-    return typeof PRIO==='undefined' ? [] : PRIO.monta(P, {nivel:e.nivel, gcs:[S.gc], sv:S.sv, rota:S.rota});
+    return typeof PRIO==='undefined' ? [] : PRIO.monta(P, {nivel:e.nivel, gcs:gcsEsc(), sv:S.sv, rota:S.rota});
   }
   // rotas sem vendedor (fora Neutraliza, virtuais e EV*), supervisões visíveis sem supervisor (fora as ocultas) e a
   // gerência sem GERENTE_NOMES (só quando o payload traz a chave); usada pela tela Estrutura
   function faltasEstrutura(e){
     const rotas = e.rotas.filter(r => !ehVirtual(r) && !ehNeutraliza(r) && semNome(consultor(r))).sort(ordemNatural);
-    const svs = e.nivel==='rota' ? [] : (e.nivel==='gc' ? svsVisiveis(S.gc) : (S.sv && S.sv!==SV_NEUTRA ? [S.sv] : []))
+    const svs = e.nivel==='rota' ? [] : (e.nivel==='dir' || e.nivel==='gc' ? gcsEsc().flatMap(svsVisiveis) : (S.sv && S.sv!==SV_NEUTRA ? [S.sv] : []))
       .filter(sv => !ehOculta(sv) && semNome(nomeSup(sv))).sort(ordemNatural);
-    const gerente = e.nivel==='gc' && !!P.GERENTE_NOMES && !String(P.GERENTE_NOMES[S.gc] || '').trim();
-    return {rotas, svs, gerente};
+    const gerentes = (e.nivel==='dir' || e.nivel==='gc') && P.GERENTE_NOMES
+      ? gcsEsc().filter(g => !String(P.GERENTE_NOMES[g] || '').trim()) : [];
+    return {rotas, svs, gerentes};
   }
 
   /* ---------- peças de desenho ---------- */
@@ -258,7 +272,7 @@ const BOS = (()=>{
     return `<header class="bosCab"><h2 class="bosTit" id="bosTit">${esc(tit)}</h2>` +
       `<span class="bosEtq" id="bosEtq">${esc(etiqueta())}</span></header>`;
   }
-  const tituloNivel = (base, e) => `${base} ${e.nivel==='gc' ? 'da gerência' : e.nivel==='sv'
+  const tituloNivel = (base, e) => `${base} ${e.nivel==='dir' ? 'da BAND' : e.nivel==='gc' ? 'da gerência' : e.nivel==='sv'
     ? (e.neutra ? 'da Neutraliza' : 'da supervisão') : 'da rota'}`;
   const rodXls = abas => `<p class="bosRodXls">Excel desta tela: ${abas.map(a => `<b>${esc(a.nome)}</b>`).join(' · ')} · <b>Metadados</b></p>`;
 
@@ -289,7 +303,7 @@ const BOS = (()=>{
     const nSv = e.nivel==='gc' ? svsVisiveis(S.gc).length : 0, nRot = e.rotas.filter(r => !ehVirtual(r)).length;
     const cards = [
       {g:'Clientes', id:'base', tela:'base', l:'Base de clientes', n:n0(t.baseTotal), v:t.baseTotal,
-        x:`${nRot} ${nRot===1 ? 'rota' : 'rotas'}${nSv ? ` · ${nSv} ${nSv===1 ? 'supervisão' : 'supervisões'}` : ''}`},
+        x:`${nRot} ${nRot===1 ? 'rota' : 'rotas'}${e.nivel==='dir' ? ` · ${us.length} gerências` : ''}${nSv ? ` · ${nSv} ${nSv===1 ? 'supervisão' : 'supervisões'}` : ''}`},
       {g:'Clientes', id:'compraram', tela:'base', l:'Compraram no mês', n:t.compraram==null ? '—' : n0(t.compraram),
         v:t.compraram, x:pctBase(t.compraram)==null ? 'sem dado de compra' : `${pctBase(t.compraram)}% da base`, cor:'bosOkT'},
       {g:'Clientes', id:'semcompra', tela:'semcompra', l:'Sem compra no mês', n:t.semCompra==null ? '—' : n0(t.semCompra),
@@ -417,23 +431,25 @@ const BOS = (()=>{
     return {r, nome:primeiro(d.consultor), semV:semNome(d.consultor), comp, sch, vz:vzb ? vzb.gap : null};
   }
   function mapa(e, us){
-    const blocos = e.nivel==='gc' ? us : [{cod:e.cod, rot:e.cod, nome:e.nivel==='sv' && !e.neutra ? primeiro(nomeSup(S.sv)) : '',
+    const blocos = e.nivel==='gc' || e.nivel==='dir' ? us : [{cod:e.cod, rot:e.cod, nome:e.nivel==='sv' && !e.neutra ? primeiro(nomeSup(S.sv)) : '',
       rotas:e.rotas, neutra:!!e.neutra}];
     const linhas = [];
     const html = blocos.map(u => {
-      const rs = u.rotas.filter(r => !ehVirtual(r)).sort(ordemNatural).map(linhaMapa);
-      rs.forEach(x => linhas.push([u.cod, x.r, x.nome, x.comp, x.sch, u.neutra ? null : x.vz]));
-      const cel = (v, cls) => `<td class="bosNum"><span class="bosCel ${u.neutra ? 'bosN' : cls}">${v==null ? '—' : n0(v) + ''}</span></td>`;
+      // na BAND a Neutraliza é linha do bloco da gerência dela: por último e em cinza, como no bloco próprio
+      const neu = x => !!u.neutra || ehNeutraliza(x.r);
+      const rs = u.rotas.filter(r => !ehVirtual(r)).sort((p, q) => ehNeutraliza(p) - ehNeutraliza(q) || ordemNatural(p, q)).map(linhaMapa);
+      rs.forEach(x => linhas.push([u.cod, x.r, x.nome, x.comp, x.sch, neu(x) ? null : x.vz]));
+      const cel = (v, cls, n) => `<td class="bosNum"><span class="bosCel ${n ? 'bosN' : cls}">${v==null ? '—' : n0(v) + ''}</span></td>`;
       return `<div class="bosMB${u.neutra ? ' bosNeu' : ''}" data-u="${esc(u.cod)}"><div class="bosMBCab">` +
         (u.neutra ? `<span class="bosEtqNeu">Neutraliza</span>` : `<span class="bosCod">${esc(u.cod)}</span>`) +
         `<b>${esc(u.neutra ? (rs.map(x => x.r).join(', ')) : u.nome)}</b></div><div class="bosRola"><table class="bosTab bosTabMapa">` +
         `<thead><tr><th scope="col">Rota</th><th scope="col" class="bosNum">% comprou</th><th scope="col" class="bosNum">` +
         `Sem compra hoje</th><th scope="col" class="bosNum">VZ</th></tr></thead><tbody>` +
-        rs.map(x => `<tr data-rota="${esc(x.r)}" data-comp="${x.comp ?? ''}" data-sch="${x.sch ?? ''}" data-vz="${u.neutra || x.vz==null ? '' : x.vz}">` +
-          `<td><b>${esc(x.r)}</b> <span class="${x.semV && !u.neutra ? 'bosNoT' : 'bosApoio'}">${esc(x.nome)}</span></td>` +
-          `<td class="bosNum"><span class="bosCel ${u.neutra ? 'bosN' : corFaixa(x.comp, FAIXAS_MAPA.comprou)}">${x.comp==null ? '—' : x.comp + '%'}</span></td>` +
-          cel(x.sch, corFaixa(x.sch, FAIXAS_MAPA.semHoje, true)) +
-          (u.neutra ? '<td class="bosNum"><span class="bosCel bosN">—</span></td>' : cel(x.vz, corFaixa(x.vz, FAIXAS_MAPA.vz, true))) +
+        rs.map(x => `<tr data-rota="${esc(x.r)}" data-comp="${x.comp ?? ''}" data-sch="${x.sch ?? ''}" data-vz="${neu(x) || x.vz==null ? '' : x.vz}">` +
+          `<td><b>${esc(x.r)}</b> <span class="${x.semV && !neu(x) ? 'bosNoT' : 'bosApoio'}">${esc(x.nome)}</span></td>` +
+          `<td class="bosNum"><span class="bosCel ${neu(x) ? 'bosN' : corFaixa(x.comp, FAIXAS_MAPA.comprou)}">${x.comp==null ? '—' : x.comp + '%'}</span></td>` +
+          cel(x.sch, corFaixa(x.sch, FAIXAS_MAPA.semHoje, true), neu(x)) +
+          (neu(x) ? '<td class="bosNum"><span class="bosCel bosN">—</span></td>' : cel(x.vz, corFaixa(x.vz, FAIXAS_MAPA.vz, true))) +
           '</tr>').join('') + '</tbody></table></div></div>';
     }).join('');
     const F = FAIXAS_MAPA;
@@ -457,14 +473,15 @@ const BOS = (()=>{
     const ls = [linha(`${e.cod} · total`, e.rotas, 'bosTot'),
       ...us.map(u => linha(u.neutra ? `Neutraliza · ${u.nome}` : `${u.rot} · ${u.nome}`, u.rotas, u.neutra ? 'bosNeuL' : '', u.neutra))];
     const fr = x => x.n ? `<span class="bosPill ${x.x * 2 >= x.n ? 'bosV' : 'bosA'}">${x.x}/${x.n}</span>` : '—';
-    const cab = [e.nivel==='gc' ? 'Supervisão' : 'Rota', 'Rotas', 'Base', 'Compraram', 'Sem compra', 'Vol.', 'Cob.', 'VZ'];
-    const html = bloco(e.nivel==='gc' ? 'Por supervisão' : 'Por rota',
-      'Neutraliza por último, dentro do total · Vol. = categorias na tendência · Cob. = coberturas no ritmo (ICS GC + ' +
+    const dir = e.nivel==='dir';
+    const cab = [dir ? 'Gerência' : e.nivel==='gc' ? 'Supervisão' : 'Rota', 'Rotas', 'Base', 'Compraram', 'Sem compra', 'Vol.', 'Cob.', 'VZ'];
+    const html = bloco(dir ? 'Por gerência' : e.nivel==='gc' ? 'Por supervisão' : 'Por rota',
+      (dir ? 'Neutraliza dentro do total de cada gerência' : 'Neutraliza por último, dentro do total') + ' · Vol. = categorias na tendência · Cob. = coberturas no ritmo (ICS GC + ' +
       'Novos Neg.) · VZ = a reverter',
       tabelaHtml(cab, ls.map(x => ({cls:x.cls, cel:[esc(x.nome), n0(x.rotas), n0(x.base), x.comp==null ? '—' : n0(x.comp),
         x.sem==null ? '—' : n0(x.sem), fr(x.v), fr(x.cob), x.vz==null ? '—' : n0(x.vz)]})), new Set([1, 2, 3, 4, 5, 6, 7])),
       ' id="bosPorUn"');
-    return {html, aba:aba(e.nivel==='gc' ? 'Supervisões' : 'Rotas da supervisão', ['Unidade', 'Rotas', 'Base', 'Compraram',
+    return {html, aba:aba(dir ? 'Gerências' : e.nivel==='gc' ? 'Supervisões' : 'Rotas da supervisão', ['Unidade', 'Rotas', 'Base', 'Compraram',
       'Sem compra', 'Vol. na tendência', 'Vol. categorias', 'Cob. no ritmo', 'Cob. itens', 'VZ a reverter'],
       ls.map(x => [x.nome, x.rotas, x.base, x.comp, x.sem, x.v.x, x.v.n, x.cob.x, x.cob.n, x.vz]),
       [['Vol.', 'ritmoGrupo do Volume (tendência >= 100)'], ['Cob.', 'ritmoGrupo do ICS GC + o de Novos Negócios (o KPI do painel)']])};
@@ -533,10 +550,11 @@ const BOS = (()=>{
       [['Clientes', 'clientes da lista com visita no dia (noDia do painel)']]));
     // por rota: supervisão -> rota
     const porR = new Map(); l.forEach(([r]) => porR.set(r, (porR.get(r) || 0) + 1));
+    const ordGc = gcsEsc(), posGc = r => ordGc.indexOf((ROTA_IDX[r] || [])[0]);
     const rotasVis = rotasListas().sort(ordemNatural);
     const linhasR = rotasVis.map(r => { const d = nodo(S.gc, r) || {}, sv = ehNeutraliza(r) ? SV_NEUTRA : rotaSv(S.gc, r);
       return [sv, r, primeiro(d.consultor), porR.get(r) || 0, d.baseTotal || 0, d.semCompra==null ? null : d.semCompra]; })
-      .sort((p, q) => (p[0]===SV_NEUTRA) - (q[0]===SV_NEUTRA) || ordemNatural(p[0], q[0]) || ordemNatural(p[1], q[1]));
+      .sort((p, q) => (S.band ? posGc(p[1]) - posGc(q[1]) : 0) || (p[0]===SV_NEUTRA) - (q[0]===SV_NEUTRA) || ordemNatural(p[0], q[0]) || ordemNatural(p[1], q[1]));
     html += bloco('Por rota', 'Supervisão → rota · "no filtro" = a lista abaixo, com os filtros da faixa',
       tabelaHtml(['Supervisão', 'Rota', 'Consultor', 'No filtro', 'Base', 'Sem compra no mês'],
         linhasR.map(x => ({attr:` data-rota="${esc(x[1])}"`, cel:[esc(x[0]), `<b>${esc(x[1])}</b>`, esc(x[2]), n0(x[3]), n0(x[4]),
@@ -693,6 +711,13 @@ const BOS = (()=>{
     html += `<div class="bosCards bosCards4">${[['A reverter', vz.gap, vz.gap > 0 ? 'bosNoT' : 'bosOkT'], ['Meta', vz.meta, ''],
       ['Real (equipamentos com venda zero)', vz.real, ''], ['Revertidos hoje', vz.revertidoHoje || 0, 'bosOkT']].map(([l, v, c]) =>
       `<div class="bosCard bosCardF"><span class="bosCardL">${esc(l)}</span><b class="bosCardN ${c}">${n0(v)}</b></div>`).join('')}</div>`;
+    // na BAND, uma linha por gerência antes das rotas (o gap do card de cada uma)
+    const gs = e.nivel==='dir' ? unidades(e).map(u => ({u, b:A(u.rotas).ind.VENDAZERO})).filter(x => x.b && !x.b.unavailable) : [];
+    if(e.nivel==='dir') html += bloco('Por gerência', 'O número do card de Venda Zero de cada gerência',
+      tabelaHtml(['Gerência', 'Praça', 'Meta', 'Real', 'Reverter', 'Revertidos hoje'], gs.map(x => ({attr:` data-u="${esc(x.u.cod)}"`,
+        cel:[`<b>${esc(x.u.cod)}</b>`, esc(x.u.nome), n0(x.b.meta), n0(x.b.real),
+          `<span class="${x.b.gap > 0 ? 'bosNoT' : 'bosOkT'}">${n0(x.b.gap)}</span>`, n0(x.b.revertidoHoje || 0)]})),
+        new Set([2, 3, 4, 5])), ' id="bosVzGcs"');
     html += bloco('Por rota', 'Neutraliza fora · peso = reverter da rota ÷ soma do reverter das rotas',
       tabelaHtml(['Rota', 'Consultor', 'Meta', 'Real', 'Reverter', 'Peso'], rs.map(x => ({attr:` data-rota="${esc(x.r)}"`,
         cel:[`<b>${esc(x.r)}</b>`, esc(primeiro(consultor(x.r))), n0(x.b.meta), n0(x.b.real),
@@ -709,7 +734,9 @@ const BOS = (()=>{
       (eq.length > LIM ? `<p class="bosVazio">+ ${n0(eq.length - LIM)} equipamentos — a lista inteira sai no Excel.</p>` : '') + '</details>';
     // nas Análises (Diretoria, Gerência, Supervisão) a tela é o PAINEL com gavetas; o Excel é o mesmo do Back Office
     if(HOST==='dir') html = cabTela(`Venda Zero · ${e.cod}`) + painelVz(e, vz, rs);
-    const abas = [aba('Venda Zero', ['Rota', 'Consultor', 'Meta', 'Real', 'Reverter', 'Peso %'], rs.map(x => [x.r,
+    const abas = [...(e.nivel==='dir' ? [aba('VZ por gerência', ['Gerência', 'Praça', 'Meta', 'Real', 'Reverter', 'Revertidos hoje'],
+      gs.map(x => [x.u.cod, x.u.nome || null, x.b.meta, x.b.real, x.b.gap, x.b.revertidoHoje || 0]))] : []),
+      aba('Venda Zero', ['Rota', 'Consultor', 'Meta', 'Real', 'Reverter', 'Peso %'], rs.map(x => [x.r,
       primeiro(consultor(x.r)), x.b.meta, x.b.real, x.b.gap, peso(x)==null ? null : r1(peso(x))]),
       [['Reverter', 'gap da Venda Zero da rota (o "reverter N" do Painel de Ritmo)'], ['Peso %', 'reverter da rota ÷ soma das rotas']]),
       aba('VZ equipamentos', ['Cliente', 'PV', 'Rota', 'Tipo', 'Dia', 'Geladeiras', 'Revertido hoje'], eq.map(([r, q]) =>
@@ -788,17 +815,20 @@ const BOS = (()=>{
     const rotasDo = rs => rs.filter(r => !ehVirtual(r)).sort(ordemNatural);
     const linhaRotas = rs => rotasDo(rs).forEach(r => { const d = nodo(S.gc, r) || {};
       add('Rota', r, titulo(d.consultor || ''), null, d.baseTotal || 0, f.rotas.includes(r) ? 'sem vendedor' : '', 'bosNv3'); });
-    if(e.nivel==='gc'){
-      const g = String((P.GERENTE_NOMES || {})[S.gc] || '');
-      add('Gerência', 'GC.' + S.gc, titulo(g), rotasDo(e.rotas).length, A(e.rotas).tot.baseTotal, f.gerente ? 'sem gerente' : '', 'bosNv1');
-      svsVisiveis(S.gc).filter(sv => !ehOculta(sv)).sort(ordemNatural).forEach(sv => {
-        const rs = rotasNormais(S.gc, sv);
+    if(e.nivel==='dir') add('BAND', 'BAND', '', rotasDo(e.rotas).length, A(e.rotas).tot.baseTotal, '', 'bosNv1');
+    if(e.nivel==='dir' || e.nivel==='gc') gcsEsc().forEach(gc => {
+      const doGc = rotasDe(gc, '');
+      add('Gerência', 'GC.' + gc, titulo(String((P.GERENTE_NOMES || {})[gc] || '')), rotasDo(doGc).length, A(doGc).tot.baseTotal,
+        f.gerentes.includes(gc) ? 'sem gerente' : '', 'bosNv1');
+      svsVisiveis(gc).filter(sv => !ehOculta(sv)).sort(ordemNatural).forEach(sv => {
+        const rs = rotasNormais(gc, sv);
         add('Supervisão', sv, titulo(nomeSup(sv) || ''), rs.length, A(rs).tot.baseTotal, f.svs.includes(sv) ? 'sem supervisor' : '', 'bosNv2');
         linhaRotas(rs);
       });
-      const n = rotasNeutraliza(S.gc);
+      const n = rotasNeutraliza(gc);
       if(n.length){ add('Supervisão', SV_NEUTRA, 'rotas sem vendedor fixo (dentro do total)', n.length, A(n).tot.baseTotal, '', 'bosNv2 bosNeuL'); linhaRotas(n); }
-    } else if(e.nivel==='sv'){
+    });
+    else if(e.nivel==='sv'){
       add('Supervisão', e.cod, e.neutra ? '' : titulo(nomeSup(S.sv) || ''), rotasDo(e.rotas).length, A(e.rotas).tot.baseTotal,
         f.svs.includes(S.sv) ? 'sem supervisor' : '', 'bosNv2');
       linhaRotas(e.rotas);
@@ -818,7 +848,7 @@ const BOS = (()=>{
   function telaFechamentos(){
     const e = escopo(), est = FECH.estado();
     const tit = tituloNivel('Fechamentos', e) + ' · 3 meses anteriores';
-    const esc3 = {gc:S.gc, sv:S.sv, rota:S.rota};
+    const esc3 = S.band ? {band:true, gcs:todasGcs()} : {gc:S.gc, sv:S.sv, rota:S.rota};
     if(!est.dados){
       const carregando = !!est.carregando || !est.quando;
       const msg = carregando ? FECH.TXT.carregando : FECH.TXT.indisponivel;
@@ -839,12 +869,12 @@ const BOS = (()=>{
      A barra de blocos (22/12/2026, a do Resumo de vendas) escolhe os itens da tela e do PDF. Nenhuma conta nova; sem aba de Excel (o arquivo desta tela é o PDF). */
   function telaRitmo(){
     const e = escopoRitmo();
-    const tit = 'Painel de ritmo · ' + (!e ? rotuloGc(S.gc) : e.tipo==='sv' ? e.sv : agrupada() ? e.nome : rotuloGc(e.nome));
+    const tit = 'Painel de ritmo · ' + (!e ? rotuloGc(S.gc) : e.tipo==='sv' ? e.sv : S.band || agrupada() ? e.nome : rotuloGc(e.nome));
     if(P.FECHAMENTO) return {html:cabTela(tit) + `<p class="bosAvisoTela" id="bosRtAviso" role="status">${esc(TXT.fechamento)}</p>`, abas:[]};
     const pgs = e ? montaRitmo(P, RT.comBlocos(e)).paginas : [], barra = RT.barraBlocos();
     if(!pgs.length) return {html:cabTela(tit) + barra + '<p class="bosAvisoTela" id="bosRtAviso" role="status">Nada para exportar neste filtro</p>', abas:[]};
     const sub = `${pgs.length} ${pgs.length===1 ? 'página' : 'páginas'} no PDF (1280 x 720) · só dados reais, até o último dia útil fechado · menos blocos ligados, letra maior` +
-      (agrupada() ? ' · uma gerência depois da outra, cada uma com a página dela e as das supervisões, sem somar' : '');
+      (S.band || agrupada() ? ' · uma gerência depois da outra, cada uma com a página dela e as das supervisões, sem somar' : '');
     const folhas = pgs.map((pg, i) => `<div class="bosRtFolha" data-i="${i}" data-gc="${esc(pg.gc)}" data-nivel="${esc(pg.nivel)}"` +
       ` data-sv="${esc(pg.sv)}">${RT.desenhaPagina(pg)}</div>`).join('');
     return {html:cabTela(tit) + barra + bloco('Páginas do Painel de ritmo', sub, `<div class="bosRtPrev" id="bosRtPrev">${folhas}</div>`,
@@ -887,6 +917,8 @@ const BOS = (()=>{
       if(ev.target.closest('#bosRecarga')) return atualizaPainel();
       if(ev.target.closest('#bosCasa')) return saiDoAcesso('');
       if(ev.target.closest('#bosTudo')) return exporta(true);
+      const bb = ev.target.closest('#bosBand');     // liga a BAND; de novo, volta à gerência de antes
+      if(bb && CTX){ CTX.muda(CTX.band ? 'gc:' + S.gc : 'band'); const n = $$('bosBand'); if(n) n.focus({preventScroll:true}); }
     };
     el.onchange = ev => { if(ev.target.id==='bosGcMenu' && CTX) CTX.muda(ev.target.value); };
     return el;
@@ -900,6 +932,7 @@ const BOS = (()=>{
     const nums = comSel(numerosMenu), ts0 = telasDoMenu();
     const secs = MENU.map(([sec, itens]) => [sec, itens.map(([k, nome]) => ({...ts0.find(t => t.k===k), nome})).filter(t => t.k)]);
     $$('bo').classList.toggle('bosRecolhido', !!S.recolhido);
+    $$('bo').classList.toggle('bosEmBand', !!S.band);
     // a data de hoje sai do payload (cadDataHoje: DATA_ONTEM + DIA_SEMANA), nunca do relógio; sem ela, o mês, como antes
     const hoje = !P.FECHAMENTO && typeof cadDataHoje==='function' ? dataCurtaIso(cadDataHoje(P)) : '';
     const dia = P.FECHAMENTO ? `Fechamento ${P.MES_LABEL}` : (hoje ? `Hoje <b>${hoje}</b> · dia útil` : 'Dia útil') +
@@ -914,8 +947,10 @@ const BOS = (()=>{
       `<div class="bosMRit" id="bosMRit"><span>Ritmo esperado <b class="bosMRitP">${P.PACE_ONTEM_PCT}%</b></span>` +
       `<span id="bosMDia">${dia}</span><span id="bosMAte">${ate ? (P.FECHAMENTO ? `Dados até ${ate}` : `D-1: ${ate}`) : 'Dados do payload'}` +
       `${velho ? ` · <span class="bosMVelho">${esc(velho)}</span>` : hh ? ` · <span class="${corHora(stO)}">online ${hh}</span>` : ''}</span></div>` +
-      (CTX ? `<label class="bosMFil"><span>Gerência</span><select id="bosGcMenu" title="Vale para todas as páginas; ` +
-        `as visões agrupadas valem no Painel de ritmo; nas outras, vale a 1ª gerência do grupo">${CTX.opcoes}</select></label>` : '') +
+      (CTX ? `<div class="bosMFilL"><label class="bosMFil"><span>Gerência</span><select id="bosGcMenu" title="Vale para todas as páginas; ` +
+        `as visões agrupadas valem no Painel de ritmo; nas outras, vale a 1ª gerência do grupo">${CTX.band ? '<option value="band">Todas</option>' : ''}${CTX.opcoes}</select></label>` +
+        `<button type="button" class="bosMBand${CTX.band ? ' on' : ''}" id="bosBand" aria-pressed="${!!CTX.band}" ` +
+        `title="${CTX.band ? `Voltar para a GC.${esc(S.gc)}` : 'Todas as gerências, com a visão da Diretoria'}">BAND</button></div>` : '') +
       secs.map(([sec, ts]) => `<div class="bosMSec"><div class="bosMSecT">${esc(sec)}</div>` + ts.map(t => {
         const on = ABA===t.k, id = t.nativa ? `boAba-${t.k}` : `bosIt-${t.k}`;
         return `<button type="button" class="bosMIt${on ? ' on' : ''}" id="${id}" data-tela="${t.k}"${on ? ' aria-current="page"' : ''}>` +
@@ -982,7 +1017,7 @@ const BOS = (()=>{
       (rotasNeutraliza(S.gc).length ? opt(SV_NEUTRA, SV_NEUTRA, S.sv) : '');
     const rs = (S.sv===SV_NEUTRA ? rotasNeutraliza(S.gc) : S.sv ? rotasNormais(S.gc, S.sv) : rotasDe(S.gc, '').filter(r => !ehVirtual(r)))
       .slice().sort(ordemNatural);
-    const rotas = opt('', 'todas', S.rota) + rs.map(r => opt(r, `${r} · ${primeiro(consultor(r))}`, S.rota)).join('');
+    const rotas = opt('', 'todas', S.rota) + (S.band ? [] : rs).map(r => opt(r, `${r} · ${primeiro(consultor(r))}`, S.rota)).join('');
     const dias = DIAS_FILTRO.map(([v, rot]) => opt(v, v==='Todos' ? 'todos' : rot, S.dia)).join('');
     const {canais, kas} = comSel(() => {
       const rl = rotasListas(), seg = new Set();
@@ -996,8 +1031,8 @@ const BOS = (()=>{
     el.innerHTML = `<span class="bosFRot">Filtros</span>` +
       `<span class="bosFGc" title="${HOST!=='dir' ? 'A gerência se escolhe no menu' : ACESSO.perfil==='dir' ?
         'A gerência se escolhe no filtro da Diretoria ou na barra da página' : ACESSO.perfil==='sv' ? 'A gerência e a supervisão são as do acesso' :
-        'A gerência é a do acesso'}">${esc(grp ? CTX.nome : rotuloGc(S.gc))}</span>` + chipSel('bosSv', 'Supervisão', svs, !grp, TXT.soGc) +
-      chipSel('bosRota', 'Rota', rotas, !grp && !rv, rv ? TXT.soRv : TXT.soGc) +
+        'A gerência é a do acesso'}">${esc(grp ? CTX.nome : rotuloFiltroGc())}</span>` + chipSel('bosSv', 'Supervisão', svs, !grp && !S.band, S.band ? TXT.soBand : TXT.soGc) +
+      chipSel('bosRota', 'Rota', rotas, !grp && !rv && !S.band, rv ? TXT.soRv : S.band ? TXT.soBand : TXT.soGc) +
       chipSel('bosDia', 'Dia', dias, COM_DIA.has(ABA), TXT.soClientes) +
       chipSel('bosCanal', 'Canal', opt('', 'todos', S.canal) + canais.map(c => opt(c, c, S.canal)).join(''), COM_CANAL.has(ABA), TXT.soCanal) +
       chipSel('bosKa', 'Key Account', opt('', 'todas', S.ka) + kas.map(c => opt(c, c, S.ka)).join(''), COM_CANAL.has(ABA), TXT.soCanal) +
@@ -1013,9 +1048,10 @@ const BOS = (()=>{
      filtro do painel); rota = a supervisão da rota (o Painel de Ritmo não tem página de rota; Neutraliza = a gerência).
      Visão agrupada do menu (MATRIZ = G1 + G2 + G3 e os pares de CONFIG.GC_GRUPOS) = {tipo:'gc', gcs, nome}: as páginas de
      cada gerência do grupo, na ordem, como o backoffice.js já fazia na Tabela (supervisão e rota não valem). */
-  const agrupada = () => HOST==='bo' && !!CTX && Array.isArray(CTX.gcs) && CTX.gcs.length > 1;
+  const agrupada = () => HOST==='bo' && !!CTX && !CTX.band && Array.isArray(CTX.gcs) && CTX.gcs.length > 1;
   function escopoRitmo(){
     if(!S) return null;
+    if(S.band) return {tipo:'band', nome:'BAND'};     // as páginas de todas as gerências, como na Diretoria "Todas"
     if(agrupada()){ const gcs = CTX.gcs.filter(g => DATA[g]); return gcs.length ? {tipo:'gc', gcs, nome:CTX.nome} : null; }
     if(!DATA[S.gc]) return null;
     const sv = S.rota ? (ehNeutraliza(S.rota) ? '' : rotaSv(S.gc, S.rota)) : S.sv===SV_NEUTRA ? '' : S.sv;
@@ -1023,7 +1059,7 @@ const BOS = (()=>{
   }
   // Resumo de vendas: a gerência do menu (o grupo vale como a 1ª gerência dele, a regra das telas), a supervisão da faixa
   // ("Neutraliza" = a gerência); a rota da faixa não vale (a visão "Rota" do resumo escolhe a rota)
-  const escopoRv = () => S.sv && S.sv!==SV_NEUTRA ? {nivel:'sv', gc:S.gc, sv:S.sv} : {nivel:'gc', gc:S.gc};
+  const escopoRv = () => S.band ? {nivel:'dir'} : S.sv && S.sv!==SV_NEUTRA ? {nivel:'sv', gc:S.gc, sv:S.sv} : {nivel:'gc', gc:S.gc};
   function exportaRitmo(){
     const e = escopoRitmo(); if(!e || P.FECHAMENTO) return;
     RT.exporta(RT.comBlocos(e), {el:$$('bosRitmo'), rotulo:TXT.ritmo, aviso:'bosAviso'});
@@ -1032,7 +1068,7 @@ const BOS = (()=>{
   /* ---------- Excel ----------
      "Exportar Excel" (faixa) = a tela aberta; "Exportar tudo" (menu) = uma aba por tela + Metadados. Números como NÚMERO,
      já arredondados como a tela; "—" = célula vazia; nenhuma fórmula. Nome com a data do PAYLOAD (RT.diaArq()). */
-  const nomeArquivo = tudo => `BackOffice_${tudo ? 'Completo' : (tela(ABA) || {}).arq || 'Tela'}_${String(S.gc).replace(/[^\w.+-]+/g, '_')}_${RT.diaArq()}.xlsx`;
+  const nomeArquivo = tudo => `BackOffice_${tudo ? 'Completo' : (tela(ABA) || {}).arq || 'Tela'}_${String(S.band ? 'BAND' : S.gc).replace(/[^\w.+-]+/g, '_')}_${RT.diaArq()}.xlsx`;
   const telasExp = () => telasDoMenu().filter(t => !t.nativa && !t.pdf).map(t => t.k);
   function abasDe(tudo){
     const ks = tudo ? telasExp() : [ABA];
@@ -1043,7 +1079,7 @@ const BOS = (()=>{
     return out;
   }
   function metadados(abas, tudo){
-    const fil = [['Gerência', rotuloGc(S.gc)], ['Supervisão', S.sv || 'todas'], ['Rota', S.rota || 'todas'],
+    const fil = [['Gerência', rotuloFiltroGc()], ['Supervisão', S.sv || 'todas'], ['Rota', S.rota || 'todas'],
       ['Dia de visita', S.dia], ['Canal', S.canal || 'todos'], ['Key Account', S.ka || 'todas']];
     return [['Campo', 'Valor', ''], ['Arquivo', tudo ? 'Completo (todas as telas)' : (tela(ABA) || {}).rot, ''],
       ['Escopo', comSel(() => escopo().cod), ''], ...fil.map(f => [...f, '']),
@@ -1162,13 +1198,13 @@ const BOS = (()=>{
     if(S && k!==ABA) S.q = '';           // a busca é da lista da tela aberta
     ABA = k; TROCA = troca || TROCA; CTX = ctx || CTX;
     if(!S) return;
-    if(CTX && CTX.gc && CTX.gc!==S.gc) S = {...S, gc:CTX.gc, sv:'', rota:'', dia:'Todos', canal:'', ka:'', q:''};
+    if(CTX && CTX.gc && (CTX.gc!==S.gc || !!CTX.band!==!!S.band)) S = {...S, band:!!CTX.band, gc:CTX.gc, sv:'', rota:'', dia:'Todos', canal:'', ka:'', q:''};
     render();
   }
 
   /* ---------- entrar e sair ---------- */
   function entra(a){
-    S = {gc:a.gc, sv:'', rota:'', dia:'Todos', canal:'', ka:'', sc:'Todos', q:'', dim:'canal', cat:GROUPS.VOLUME[0], recolhido:false,
+    S = {band:false, gc:a.gc, sv:'', rota:'', dia:'Todos', canal:'', ka:'', sc:'Todos', q:'', dim:'canal', cat:GROUPS.VOLUME[0], recolhido:false,
       fm:''};
     ABA = TELA_INICIAL;
     if(temFech()) FECH.zera();         // cada entrada lê o arquivo de novo
@@ -1177,7 +1213,7 @@ const BOS = (()=>{
     S = null; CTX = null;
     const bo = $$('bo');
     for(const id of ['bosMenu', 'bosFaixa', 'bosCorpo']){ const x = $$(id); if(x) x.remove(); }
-    if(bo){ bo.classList.remove('bosPag', 'bosRecolhido');
+    if(bo){ bo.classList.remove('bosPag', 'bosRecolhido', 'bosEmBand');
       for(const x of [bo.querySelector('.boTopo'), $$('boRod')]) if(x) x.classList.remove('bosOff'); }
   }
 
