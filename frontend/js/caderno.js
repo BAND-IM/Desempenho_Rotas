@@ -168,7 +168,7 @@ function cadCartoesPlanilha(gc, sv, macros, P){
   if(!PL || !Array.isArray(PL.itens) || !Array.isArray(PL.ordemProgramas)) return null;
   const cargo = sv ? 'SUPERVISOR' : 'GERENTE COMERCIAL', seg = cadSegmento(gc, sv, P);
   return cadCartoesDe(PL.itens, l => l.cargo === cargo || l.cargo === 'TODOS', seg, macros, PL.ordemProgramas,
-    cadSegmento(gc, P));
+    cadSegmento(gc, '', P));
 }
 /* Programas cujo segmento é SEMPRE o da GERÊNCIA, em qualquer folha (GC, SV e a rota do caderno do vendedor).
    Decisão da Karen (11/12/2026): "no ICS, os supervisores e as rotas são sempre iguais ao gerente" — a mesma regra
