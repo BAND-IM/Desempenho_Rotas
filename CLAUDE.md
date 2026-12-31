@@ -982,8 +982,8 @@ Visão geral, variáveis de ambiente e passo a passo para humanos: `README.md`.
   Datasphere, a `FX_COBERTURA_WF_ONLINE` vem vazia numa gerência (ou em parte das rotas) com o volume normal. A medida SÓ
   é vazia de verdade para cliente já coberto no mês; par rota x cliente x item com `FX_VOL_PADRAO_WF_ONLINE` > 0, sem ela e
   fora do `COBERTOS` = medida perdida, e o cliente volta como coberto online. Só com dados da própria rodada (nunca o
-  online.json publicado), por gerência, com >= 5 pares e >= 20%; fora do fechamento. Vale também para Sprite Individual e
-  B2B do `itensCaderno` (`COBERTOS_CADERNO`). Zero verdadeiro continua zero. Testes: `test_online_recompor.py`.
+  online.json publicado), por gerência, com >= 5 pares e >= 20%; fora do fechamento. Vale também para o Sprite
+  Individual do `itensCaderno` (`COBERTOS_CADERNO`); o B2B NÃO (medida vazia também em rodada normal). Zero verdadeiro continua zero. Testes: `test_online_recompor.py`.
 - **Desempenho GDM e tag de geladeira** (busca de cliente): payload `COMODATO_CLIENTE {rota:{pv:[meta, faturado GDM,
   situação, nº geladeiras]}}` + online `gdmCliente`. Meta = `META_EQPTO` das geladeiras Total Ko; faturado = Vol Real
   (mesmo NF_STATUS) SÓ em Refrigerantes (`M.AGRUPADORES_GDM`; pedido do Fernandes, 22/12/2026, antes somava também Água

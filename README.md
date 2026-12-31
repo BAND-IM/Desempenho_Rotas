@@ -4194,7 +4194,8 @@ devolve como cobertos online:
 - age por gerência, com pelo menos 5 pares cliente x item perdidos e 20% dos que deviam vir; o log diz a gerência e
   quantos pares;
 - zero verdadeiro (sem pedido, ou só de clientes já cobertos) continua zero;
-- vale também para Sprite Individual e B2B da chave `itensCaderno`, pelo `COBERTOS_CADERNO`;
+- vale também para o Sprite Individual da chave `itensCaderno`, pelo `COBERTOS_CADERNO`; o B2B fica como a fonte manda,
+  porque nele a medida também vem vazia em rodadas normais (29 de 76 clientes não cobertos em 31/12/2026);
 - no fechamento do mês não age, porque o `COBERTOS` publicado é do mês anterior.
 
 Rodar o robô 2 minutos depois da virada (02, 12, 22, 32, 42, 52) evita quase todos os casos.

@@ -103,21 +103,21 @@ class TestRecompor(unittest.TestCase):
 
 
 class TestItensDaPlanilha(unittest.TestCase):
-    def test_sprite_e_b2b(self):
+    def test_sprite_volta_e_b2b_fica_como_veio(self):
         sprite = next(a for a in itens_online.AGRUPADORES if M.item_caderno_cobertura(a) == "SPRITE INDIVIDUAL")
         itens = [_l("111", pv, ag=sprite) for pv in (1, *range(10, 16))]
-        b2b = [{CM.ROTA: "111", CM.CLIENTE: pv, CM.COB_ONLINE: None, CM.FATURAMENTO_ONLINE: 9.0} for pv in (2, 70, 71)]
-        d = itens_online.Dados(volume={}, clientes={"111": {"SKYY": {5}}},
-                               sem_medida=itens_online.sem_medida(itens, b2b, True))
+        # B2B: a medida vazia é comum numa rodada normal, então nunca é refeito
+        d = itens_online.Dados(volume={}, clientes={"111": {"SKYY": {5}, "B2B": {70}}},
+                               sem_medida=itens_online.sem_medida(itens))
         o = Online(atualizado_em=AGORA, itens=d)
         novo, avisos = recompor(o, copy.deepcopy(P))
         self.assertEqual(novo.itens.clientes, {"111": {"SKYY": {5}, "SPRITE INDIVIDUAL": set(range(10, 16)),
-                                                       "B2B": {70, 71}}})
+                                                       "B2B": {70}}})
         self.assertEqual(len(avisos), 1)
-        self.assertEqual(d.clientes, {"111": {"SKYY": {5}}})
+        self.assertEqual(d.clientes, {"111": {"SKYY": {5}, "B2B": {70}}})
 
     def test_com_a_medida_nada_fica_pendente(self):
-        self.assertEqual(itens_online.sem_medida([_l("111", 1, ag="Sprite", cob=1)], [], True), {})
+        self.assertEqual(itens_online.sem_medida([_l("111", 1, ag="Sprite", cob=1)]), {})
 
 
 if __name__ == "__main__":
