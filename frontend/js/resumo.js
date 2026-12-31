@@ -17,7 +17,7 @@
    ===================================================================== */
 const RS = (()=>{
   const VOL_ORD = ['VOL REFRIGERANTES','VOL CERVEJAS','VOL STILL','VOL AGUA MINERAL','VOL DEST+ART+CND'];
-  const ICS_ORD = ['CCTM 2L PET','KS TT','REFRI SABORES ZERO','POWERADE','KAPO','CERVEJAS','CERVEJAS 600ML RETORNAVEL','EISENBAHN','ARTD KO'];
+  const ICS_ORD_26 = ['CCTM 2L PET','KS TT','REFRI SABORES ZERO','POWERADE','KAPO','CERVEJAS','CERVEJAS 600ML RETORNAVEL','EISENBAHN','ARTD KO'], icsOrd = () => NUCLEO.itensIcs(P, ICS_ORD_26);
   const CURTO_X = {'REFRI SABORES ZERO':'Refri Sab. Zero','CERVEJAS 600ML RETORNAVEL':'Cerv. 600ml Ret.'};
   const blocos = {vol:true, ics:true, nov:false, tab:false};
   let aberto = false, COMPACTO = false, LARG_MIN = 380;
@@ -43,7 +43,7 @@ const RS = (()=>{
     const OV = (ONLINE && ONLINE.volume) || {};
     rotas.forEach(r=>{
       const d = nodo(gc, r); if(!d) return;
-      [...new Set([...ICS_ORD, ...GROUPS.NOVOS_NEG])].forEach(k=>{   // ARTD KO esta nos dois grupos: Set evita somar em dobro
+      [...new Set([...icsOrd(), ...GROUPS.NOVOS_NEG])].forEach(k=>{   // ARTD KO esta nos dois grupos: Set evita somar em dobro
         const b = d.indicators[k]; if(!b || b.unavailable) return;
         somaCob(s.c[k] || (s.c[k] = {meta:0, real:0, onl:0, tot:0}), r, k, b);
       });
@@ -204,7 +204,7 @@ const RS = (()=>{
       const volCards = fc.filter(c=>!c.vazio).map((c,i)=>`<div class="rs-card ${i===0&&fi===0?'rs-foco':''}"><div class="rs-cardh"><span>${cab(c)}</span></div>${VOL_ORD.map(k=>{ const x=c[2].v[k]; return (!x||x.indisp||!x.meta) ? '' : `<div class="rs-lin"><span class="rs-nome">${rotuloFront(k, LABELS[k])}</span>${celVol(x)}</div>`; }).join('')}</div>`).join('');
       return `<div class="rs-faixa"><div class="rs-tab">${volTab}</div><div class="rs-cards">${volCards}</div></div>`;
     }).join('');
-    const ics = fx.map((fc,fi)=>tabela(ICS_ORD, fc, true, fi===0)), nov = fx.map((fc,fi)=>tabela(GROUPS.NOVOS_NEG, fc, false, fi===0));
+    const ics = fx.map((fc,fi)=>tabela(icsOrd(), fc, true, fi===0)), nov = fx.map((fc,fi)=>tabela(GROUPS.NOVOS_NEG, fc, false, fi===0));
     // Todos a Bordo: as colunas do bloco ICS GC; itens na ordem da aba, com o rótulo dela
     const tab = ligado('tab') ? fx.map((fc,fi)=>tabela(itensInc(), fc, false, fi===0, {dado:'t', rot:rotuloInd, cols:ics[fi].cols})) : [];
     const html = ts => ts.map(t=>`<div class="rs-faixa">${t.html}</div>`).join('');

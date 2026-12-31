@@ -28,8 +28,8 @@ function montaRitmo(P, escopo){
   const MAX_LINHAS = 17;     // linhas do corpo por página (Volume 1 + 5, ICS GC 1 + 10): abaixo disso a letra fica pequena para a sala
   const N = NUCLEO, D = P.DATA || {};
   const VOL = ['VOL REFRIGERANTES','VOL CERVEJAS','VOL STILL','VOL AGUA MINERAL','VOL DEST+ART+CND'];
-  const COB = ['CCTM 2L PET','KS TT','REFRI SABORES ZERO','POWERADE','KAPO','CERVEJAS','CERVEJAS 600ML RETORNAVEL',
-               'EISENBAHN','ARTD KO','VENDAZERO'];
+  const COB = N.itensIcs(P, ['CCTM 2L PET','KS TT','REFRI SABORES ZERO','POWERADE','KAPO','CERVEJAS','CERVEJAS 600ML RETORNAVEL',
+               'EISENBAHN','ARTD KO','VENDAZERO']);
   const NOMES = {'VOL REFRIGERANTES':'Refrigerantes','VOL CERVEJAS':'Cervejas','VOL STILL':'Still',
     'VOL AGUA MINERAL':'Água Mineral','VOL DEST+ART+CND':rotuloFront('VOL DEST+ART+CND'),'CCTM 2L PET':'CCTM 2L Pet','KS TT':'KS TT',
     'REFRI SABORES ZERO':'Refri Sab. Zero','POWERADE':'Powerade','KAPO':'Kapo','CERVEJAS':'Cervejas',

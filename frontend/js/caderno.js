@@ -52,6 +52,8 @@ const CAD_ROTULOS = {
   'REFRI RETORNAVEIS': 'REFRI RETORN', 'SPRITE': 'SPRITE', 'SUCOS': 'SUCOS', 'MONSTER': 'MONSTER', 'SOL': 'SOL',
   'EISENBAHN ESTILOS': 'EISENBAHN EST', 'DEL VALLE FRUT': 'DV FRUT',
   'SPRITE INDIVIDUAL': 'SPRITE IND', 'FINI': 'FINI', 'ARTD 3 SKUS': 'ARTD 3 SKUS', 'SKYY': 'SKYY', 'B2B': 'B2B',
+  // a partir de Janeiro/27 (caderno_planilha_202701.js)
+  'CERVEJA PREMIUM': 'CERV PREMIUM',
 };
 /* Rótulo curto de cada PROGRAMA de acompanhamento (o selo do cartão). Os nomes dos que já apareciam no cartão não
    mudam ('ICS GC', 'Novos Neg.', 'Todos a Bordo'); os novos vêm da decisão da Karen de 30/11/2026. A chave é a
@@ -828,6 +830,7 @@ const CAD = (()=>{
     const novo = ANT[gc] = {versao: P, estado: velho ? 'ok' : 'carregando', dados: velho};
     buscaJson(CONFIG.GC_DIR + `ant_${gc}.json`).then(A => {
       if(!cadAntValido(novo.versao, gc, A)) throw new Error('outro mês');
+      cadAplicaVigencia(A);
       novo.dados = {...A, SITUACAO_MES: cadAntSituacao(A, CONFIG.FLASH_FECHAMENTO_OFICIAL).texto};
       novo.estado = 'ok';
     }).catch(() => { if(!velho) novo.estado = 'erro'; })

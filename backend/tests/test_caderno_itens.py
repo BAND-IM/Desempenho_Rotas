@@ -268,7 +268,7 @@ class TestMapeamento(unittest.TestCase):
         self.assertEqual(CI.VOL[:3], [SAB, RZERO, APER])
         self.assertEqual(CI.COB[:3], [SPI, FINI, B2B])
         self.assertEqual(CI.COB.index(B2B), 2)
-        self.assertEqual(CI.COB[3:], ["ARTD 3 SKUS", "SKYY"])          # os de 30/11 vêm ATRÁS do B2B
+        self.assertEqual(CI.COB[3:], ["ARTD 3 SKUS", "SKYY", "MONSTER"])          # os de 30/11 vêm ATRÁS do B2B
         self.assertEqual(CI.COB_AG, [k for k in CI.COB if k != B2B])   # a ordem de COB, sem o B2B
         # nome repetido DENTRO de uma tabela de índice quebraria a busca por nome: nunca
         for tabela in (CI.VOL, CI.COB, CI.FAT, M.INDICADORES_CADERNO_VOL, M.INDICADORES_CADERNO_COB):
@@ -306,7 +306,8 @@ class TestMapeamento(unittest.TestCase):
         # os 15 itens de 30/11/2026, na ordem decidida pela Karen
         self.assertEqual(CI.VOL[3:], ["REFRI SS", "REFRI SABORES ZERO", "REFRI RETORNAVEIS", "SPRITE", "SUCOS",
                                       "POWERADE", "KAPO", "ARTD KO", "MONSTER", "SOL", "EISENBAHN",
-                                      "EISENBAHN ESTILOS", "DEL VALLE FRUT"])
+                                      "EISENBAHN ESTILOS", "DEL VALLE FRUT",
+                                      "CAMPARI", "CERVEJA PREMIUM"])
         # REFRI SABORES = SABORES TT: é o MESMO item, não uma entrada nova (decisão da Karen, 30/11/2026)
         self.assertEqual(M.EQUIVALENCIAS_CADERNO_ITENS["REFRI SABORES"], SAB)
         self.assertNotIn("REFRI SABORES", CI.VOL)
@@ -1018,10 +1019,11 @@ class TestSecaoE15(unittest.TestCase):
         fonte = {"Sabores Tt", "Refri Zero", "Aperitivo", "Refrigerantes Individual", "Refri Sabores Zero",
                  "Refrigerantes Retornavel", "Sprite", "Sucos", "Powerade", "Kapo", "Artd Ko", "Monster",
                  "Sol Premiun", "Eisenbahn", "Eisenbahn Est", "Del Valle Frut", "Sprite Individual", "Fini",
-                 "Artd 5 Skus", "Skyy"}
+                 "Artd 5 Skus", "Skyy",
+                 "Campari", "Cervejas Premium"}        # Janeiro/27 (vistos na fonte em 31/12/2026)
         self.assertEqual(set(M.AGRUPADORES_CADERNO_ITENS.values()), fonte)
         for k, ag in M.AGRUPADORES_CADERNO_ITENS.items():
-            self.assertEqual(M.item_caderno_volume(ag) or M.item_caderno_cobertura(ag), k, ag)
+            self.assertIn(k, (M.item_caderno_volume(ag), M.item_caderno_cobertura(ag)), ag)
 
 
 if __name__ == "__main__":

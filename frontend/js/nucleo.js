@@ -117,5 +117,11 @@ const NUCLEO = (()=>{
       : (typeof CAD_PLANILHA!=='undefined' && CAD_PLANILHA || null);
   }
 
-  return {planilha, agrega, metaDiaCobertura, mesAnterior, ehVirtual, ehEventual, INVERTIDOS, titulo, ordemNatural};
+  // as coberturas do ICS GC no mês do payload, na ordem do Resumo e do Ritmo (`padrao`, a de 2026); com a vigência, os grupos dela
+  function itensIcs(P, padrao){
+    const v = typeof cadVigencia==='function' ? cadVigencia(P) : null;
+    return v && v.grupos ? v.grupos.ICS_GC.filter(k => padrao.includes('VENDAZERO') || k!=='VENDAZERO') : padrao;
+  }
+
+  return {planilha, itensIcs, agrega, metaDiaCobertura, mesAnterior, ehVirtual, ehEventual, INVERTIDOS, titulo, ordemNatural};
 })();

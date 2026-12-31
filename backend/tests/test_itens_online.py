@@ -379,10 +379,10 @@ class TestCobertosCaderno(unittest.TestCase):
         cls.d = cls.p[M.CHAVE_COBERTOS_CADERNO]
 
     def test_so_os_itens_declarados(self):
-        self.assertEqual(M.ITENS_CADERNO_COBERTOS, [SPI, B2B])
+        self.assertEqual(M.ITENS_CADERNO_COBERTOS, [SPI, "FINI", B2B, "SKYY", "MONSTER"])
         for ks in self.d.values():
             self.assertTrue(set(ks) <= set(M.ITENS_CADERNO_COBERTOS), ks)
-        self.assertFalse([ks for ks in self.d.values() if "FINI" in ks])
+        self.assertFalse([ks for ks in self.d.values() if "ARTD 3 SKUS" in ks])   # o Real dele tem conta própria
 
     def test_e_a_ultima_chave_do_payload_e_opcional(self):
         self.assertEqual(list(self.p)[-1], M.CHAVE_COBERTOS_CADERNO)
@@ -395,6 +395,8 @@ class TestCobertosCaderno(unittest.TestCase):
         for r, ks in self.d.items():
             for k, pvs in ks.items():
                 par = (itens["ROTAS"][r]["c"] or [])[ind.index(k)]
+                if par is None:          # rota com compra e SEM linha de meta: o item não existe nela (R-INC-01)
+                    continue
                 self.assertEqual(len(pvs), par[1], f"{r}/{k}")
         self.assertEqual(validar_payload(self.p)[0], [])
 

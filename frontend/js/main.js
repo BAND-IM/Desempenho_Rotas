@@ -5,11 +5,13 @@
    "arquivo por gerência"): com acesso guardado já ao abrir, sem baixar o completo; entrando pela caixa (o completo já
    está carregado), na próxima carga do payload. Qualquer falha volta para o completo. */
 function aplicaPayload(novo){
-  P = novo;
+  // os grupos e itens do mês (caderno_vigencia.js; typeof: front antigo dos "antes x depois")
+  P = typeof cadAplicaVigencia==='function' ? cadAplicaVigencia(novo) : novo;
   P._versao = Date.now();
   ({DATA,LABELS,GROUPS,CLIENT_ROSTER,CLIENTES_HOJE,OPORTUNIDADES_DIA,VISITAS_DIA,SEGS,DIAS,COBERTOS,SEM_COMPRA_HOJE,VENDAZERO_CLIENTES,COMODATO_ATIVOS,REVERTIDO_HOJE,OPORTUNIDADE_HOJE} = P);
   COMODATO_ATIVOS = COMODATO_ATIVOS || {};
   // revertidos da Venda Zero pelo online já em memória (typeof: app.js antigo dos "antes x depois" dos testes)
+  if(typeof cadAplicaVigenciaOnline==='function') cadAplicaVigenciaOnline(ONLINE, P);
   if(typeof aplicaRevertidos==='function') aplicaRevertidos();
   // índice rota -> [gerência, supervisão]: a Diretoria e a cascata juntam rotas de várias gerências
   ROTA_IDX = {};
