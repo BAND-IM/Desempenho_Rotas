@@ -727,6 +727,52 @@ rodada; se não for o do payload aberto, ou se o arquivo faltar, a tela avisa qu
 não exporta nada. Quem grava é o `gerar.py` (`gerador/caderno_dias.py`), depois do resto: uma falha não derruba a rodada, e
 o arquivo do mesmo dia já publicado fica. Testes: `test_caderno_dias.py` e a Parte DV do `front.test.js`.
 
+#### Fechamento do mês anterior no Caderno (31/12/2026)
+
+Pedido do Fernandes: quando o mês vira, o comercial ainda baixa o caderno do mês que passou para ver cancelamentos e como
+ficam os Reais. O botão **"Fechamento de <mês>"**, na barra do Caderno, troca a tela pelo mês anterior (Gerência e
+Supervisão) e o "Caderno em PDF" e o "Caderno GC e SV" saem dele. O caderno do vendedor e o "Dia de visita" não existem no
+fechamento. Um segundo clique, ou entrar de novo no Back Office, volta ao mês atual.
+
+| O que | De onde vem |
+|---|---|
+| Gerências, supervisões, rotas, nomes, metas e **itens** | a **foto** do mês (congelada), tirada nas rodadas do fechamento |
+| Real dos 5 macros | `fechamentos.json` (regra do Flash), então é o mesmo da tela "Fechamentos" |
+| Real dos itens de volume | consulta do mês, pela rota da META |
+| Real das coberturas | o mês anterior inteiro que a rodada já consulta (`MES_ANT_CHEIO`) |
+| B2B (clientes e R$) | consulta própria |
+
+O Real é refeito em **toda rodada completa** (nunca na só-online) e nunca é congelado, como na tela "Fechamentos". A folha
+diz "Prévia · Real atualizado em dd/mm às hh:mm" (a hora do bloco mais antigo) ou "Fechado oficialmente em dd/mm" quando a
+data do Flash estiver em `CONFIG.FLASH_FECHAMENTO_OFICIAL`. Bloco que falhou, ou que voltou numa gerência com menos da
+metade do que já tinha, fica com os números de antes, com aviso no log.
+
+- Arquivos: `frontend/data/gc/ant_<GC>.json`, um por gerência (6 a 45 KB), baixados só no clique; `gerador/caderno_anterior.py`.
+  Têm a forma de um payload em fechamento e nenhum dado de cliente. O payload e os outros arquivos não mudam.
+- Do dia 1 até a virada do painel (`FECHAMENTO: true`) o Caderno já é o do mês que passou: o botão fica desligado e as
+  rodadas tiram a foto. Sem nenhuma rodada nesse período, a foto sai do payload que estava no ar na virada.
+- **Código no ar só depois da virada** = não há foto: `python scripts/foto_mes_anterior.py <payload.json do mês> --saida
+  ../frontend/data`, com o payload tirado do histórico do git (o cabeçalho do script mostra como).
+- Conferência: `python scripts/conferir_caderno_anterior.py DIR --foto FOTO --flash conferencia/sac/flash_mes_....csv`.
+
+#### A lista de itens de cada mês (`caderno_vigencia.js`)
+
+Em janeiro mudam itens dos incentivos, dos indicadores e de performance. A planilha que vale é a do **mês do payload
+desenhado** (`cadVigencia(P)`), nunca a do relógio: nos primeiros dias de janeiro o painel ainda é dezembro e segue com os
+itens de dezembro; quando vira janeiro, os pilares novos entram em todas as telas juntos; e o caderno do mês anterior
+continua com os de dezembro. `caderno_planilha.js` e `caderno_planilha_cv.js` são a lista até a primeira vigência: **não
+trocar o conteúdo deles por uma planilha nova**. Para a lista de janeiro:
+
+1. gerar `caderno_planilha_202701.js` e `caderno_planilha_cv_202701.js`, com constantes próprias, e pôr os dois no
+   `index.html` antes do `caderno_vigencia.js`;
+2. acrescentar em `CAD_VIGENCIAS`: `{desde: '202701', planilha: ..., cv: ..., itensGc: {}}` (`itensGc` = itens próprios de
+   uma gerência; a tabela da GC.AT no `app.js` vale só para a lista de hoje);
+3. agrupador novo entra também no gerador (`M.ITENS_CADERNO`, sempre no fim da tabela; e `M.GROUPS`, se for item do ICS GC,
+   de Novos Negócios ou do Todos a Bordo do painel), com o nome exato do SAC.
+
+As linhas acrescentadas à mão na planilha de hoje (Eisenbahn 600ml e Sucos da Prêmia Band na mista) precisam estar na
+planilha de origem da lista nova, se continuarem valendo.
+
 ### Caderno do vendedor (tela e PDF)
 
 > Frente 2, PN-78 (R-BO-09, R-BO-10, R-BO-11, R-BO-12), 02/12/2026. Uma folha **A4 paisagem por rota**, impressa de
